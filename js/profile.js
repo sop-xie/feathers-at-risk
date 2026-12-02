@@ -59,6 +59,11 @@ el.innerHTML = `
   </div>
   <footer class="pf-foot">
     <div><h2 class="pf-name" id="pf-name"></h2><span class="pf-sci"></span></div>
+    <div class="pf-nav" role="group" aria-label="Browse relatives in this family">
+      <button type="button" class="pf-nav-btn" id="pf-prev" aria-label="Previous relative in family">← Prev</button>
+      <span class="pf-nav-pos" id="pf-pos"></span>
+      <button type="button" class="pf-nav-btn" id="pf-next" aria-label="Next relative in family">Next →</button>
+    </div>
     <p class="pf-src">Data: AVONET (Tobias et al., 2022) · BIRDBASE (Şekercioğlu et al., 2025) · IUCN Red List 2024 · Sightings: GBIF.org</p>
   </footer>
  </div>`;
@@ -66,6 +71,23 @@ document.body.append(el);
 const $ = (s) => el.querySelector(s);
 
 let onBack = () => {};
+let navRelatives = [];
+let navIndex = -1;
+let navSelect = null;
+
+function stepRelative(delta) {
+  if (!navSelect || navRelatives.length < 2 || navIndex < 0) return;
+  const next = navRelatives[(navIndex + delta + navRelatives.length) % navRelatives.length];
+  if (next) navSelect(next.sci);
+}
+
+$("#pf-prev").addEventListener("click", () => stepRelative(-1));
+$("#pf-next").addEventListener("click", () => stepRelative(1));
+document.addEventListener("keydown", (e) => {
+  if (el.hidden) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); stepRelative(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); stepRelative(1); }
+});
 $(".pf-close").addEventListener("click", () => onBack());
 // A click on the dimmed backdrop (outside the dialog) closes it too.
 el.addEventListener("click", (e) => { if (e.target === el) onBack(); });
@@ -89,10 +111,18 @@ function popFrom(from) {
   el.animate([{ backgroundColor: "rgba(18,18,18,0)" }, { backgroundColor: "rgba(18,18,18,.5)" }], { duration: 320 });
 }
 
-// ctx: { bird, relatives: [bird], familyName, allRate, from: [clientX, clientY] of the clicked dot }
+// ctx: { bird, relatives: [bird], familyName, allRate, from: [clientX, clientY] of the clicked dot, onSelect }
 export function openProfile(ctx, back) {
-  const { bird: b, relatives, familyName, allRate, from } = ctx;
+  const { bird: b, relatives, familyName, allRate, from, onSelect } = ctx;
   onBack = back;
+  navRelatives = relatives;
+  navIndex = relatives.findIndex((r) => r.sci === b.sci);
+  navSelect = onSelect ?? null;
+  const navWrap = $(".pf-nav");
+  if (navWrap) {
+    navWrap.hidden = !navSelect || relatives.length < 2;
+    $("#pf-pos").textContent = `${navIndex + 1} / ${relatives.length} in ${familyName}`;
+  }
   const living = relatives.filter((r) => LIVING.has(r.status));
   const threat = living.filter((r) => THREAT.has(r.status)).length;
   const rate = living.length ? threat / living.length : 0;
