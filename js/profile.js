@@ -310,6 +310,25 @@ async function sharpen(t) {
 }
 
 // ---------- photo (Wikipedia page image, credited from Wikimedia Commons) ----------
+// Some articles' main image is a range map (the gentoo penguin's, for one). Then, or when
+// the article has no free image, we use the species' image on Wikidata instead.
+const api = async (host, params) =>
+  (await fetch(`https://${host}/w/api.php?${new URLSearchParams({ ...params, format: "json", origin: "*" })}`)).json();
+const MAP_WORDS = /\b(map|maps|range|distribution|verbreitung|carte|mapa)\b/i;
+// A freely licensed Commons file: its 640px thumbnail and credit, or null.
+async function commonsFile(name) {
+  const file = Object.values((await api("commons.wikimedia.org", {
+    action: "query", titles: `File:${name}`, prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "640",
+    iiextmetadatafilter: "Artist|LicenseShortName|LicenseUrl|ImageDescription|Categories",
+  })).query.pages)[0];
+  const info = file?.imageinfo?.[0];
+  if (!info?.extmetadata || !info.thumburl) return null; // not on Commons, so not freely licensed
+  const m = info.extmetadata;
+  const text = (v) => new DOMParser().parseFromString(v ?? "", "text/html").body.textContent;
+  const isMap = /\.svg$/i.test(name) || MAP_WORDS.test(name.replace(/[_-]/g, " "))
+    || MAP_WORDS.test(text(m.ImageDescription?.value)) || /\bmaps\b/i.test(m.Categories?.value ?? "");
+  return isMap ? null : { name, src: info.thumburl, meta: m };
+}
 let photoSeq = 0;
 async function showPhoto(b) {
   const seq = ++photoSeq;
@@ -318,30 +337,28 @@ async function showPhoto(b) {
   img.innerHTML = '<div class="none">Looking for a photo…</div>';
   cap.textContent = "";
   try {
-    const q = new URLSearchParams({
-      action: "query", titles: b.sci, prop: "pageimages|info", piprop: "thumbnail|name",
-      pithumbsize: "640", inprop: "url", redirects: "1", format: "json", origin: "*",
-    });
-    const page = Object.values((await (await fetch(`https://en.wikipedia.org/w/api.php?${q}`)).json()).query.pages)[0];
-    let meta = null;
-    if (page?.pageimage && page.thumbnail) {
-      const q2 = new URLSearchParams({
-        action: "query", titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "extmetadata",
-        iiextmetadatafilter: "Artist|LicenseShortName|LicenseUrl", format: "json", origin: "*",
-      });
-      const file = Object.values((await (await fetch(`https://commons.wikimedia.org/w/api.php?${q2}`)).json()).query.pages)[0];
-      meta = file?.imageinfo?.[0]?.extmetadata ?? null; // null = not on Commons, so not freely licensed
+    const page = Object.values((await api("en.wikipedia.org", {
+      action: "query", titles: b.sci, prop: "pageimages|info|pageprops", piprop: "name", ppprop: "wikibase_item",
+      inprop: "url", redirects: "1",
+    })).query.pages)[0];
+    let photo = page?.pageimage ? await commonsFile(page.pageimage) : null;
+    const item = page?.pageprops?.wikibase_item;
+    if (!photo && item) {
+      const claims = (await api("www.wikidata.org", { action: "wbgetclaims", entity: item, property: "P18" })).claims;
+      const name = claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+      if (name) photo = await commonsFile(name);
     }
     if (seq !== photoSeq) return;
-    if (!meta) {
+    if (!photo) {
       img.innerHTML = '<div class="none">No freely licensed photo found.</div>';
       if (page?.fullurl) cap.innerHTML = `<a href="${esc(page.fullurl)}" target="_blank" rel="noopener">Read about it on Wikipedia</a>`;
       return;
     }
+    const { meta } = photo;
     const artist = new DOMParser().parseFromString(meta.Artist?.value ?? "Unknown", "text/html").body.textContent.trim();
     const license = meta.LicenseShortName?.value ?? "see file page";
-    const fileUrl = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(page.pageimage)}`;
-    img.innerHTML = `<img src="${esc(page.thumbnail.source)}" alt="${esc(b.name)}">`;
+    const fileUrl = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(photo.name.replace(/ /g, "_"))}`;
+    img.innerHTML = `<img src="${esc(photo.src)}" alt="${esc(b.name)}">`;
     cap.innerHTML = `Photo: ${esc(artist)}, ${meta.LicenseUrl ? `<a href="${esc(meta.LicenseUrl.value)}" target="_blank" rel="noopener">${esc(license)}</a>` : esc(license)},
       via <a href="${esc(fileUrl)}" target="_blank" rel="noopener">Wikimedia Commons</a>`;
   } catch {

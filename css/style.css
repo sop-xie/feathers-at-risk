@@ -31,8 +31,36 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 .dek { margin: 0 0 28px; font-size: 20px; line-height: 1.45; color: var(--ink-2); }
 
 /* ---------- graphic ---------- */
-.atlas { max-width: 1000px; margin: 0 auto; font-family: var(--sans); }
-.atlas-head { max-width: 760px; margin: 0 auto 6px; }
+.atlas { max-width: 1180px; margin: 0 auto; font-family: var(--sans); }
+.atlas-head { margin: 0 0 6px; }
+
+/* The chart, with a side panel on the right: what's in view, then the color keys.
+   On narrow screens: what's in view, the chart, then the keys. */
+.atlas-body {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  grid-template-areas: "info" "stage" "legend";
+}
+.atlas-info { grid-area: info; }
+.atlas-body .stage { grid-area: stage; width: 100%; }
+.atlas-body .legend { grid-area: legend; }
+@media (min-width: 861px) {
+  .atlas-body {
+    grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto 1fr; gap: 20px 36px; align-items: start;
+    grid-template-areas: "stage info" "stage legend";
+  }
+  .atlas-info { padding-top: 6px; }
+  .atlas-info .readout { min-height: 0; font-size: 15.5px; }
+  .atlas-info .compare { min-height: 0; margin-top: 14px; }
+  .atlas-info .compare.empty { display: none; }
+  .atlas-info .cmp-row { grid-template-columns: 1fr 36px; gap: 2px 8px; margin: 6px 0; }
+  .atlas-info .cmp-lab { grid-column: 1 / -1; }
+  .atlas-body .legend { flex-direction: column; align-items: stretch; gap: 24px; padding-top: 18px; border-top: 1px solid var(--rule); }
+  .atlas-body .legend .ramp, .atlas-body .legend .ramp-ticks, .atlas-body .legend .ramp-ends { width: 100%; }
+  .atlas-body .legend .key-items { flex-direction: column; align-items: flex-start; gap: 7px; }
+  .atlas-body .legend .group { gap: 7px; padding-left: 10px; border-left: 1.5px solid var(--ink-2); }
+  .atlas-body .legend .group-label { border: 0; padding: 0; text-align: left; }
+  .atlas-body .legend .group-items { flex-direction: column; gap: 7px; }
+}
 
 .legend { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; font-size: 13px; color: var(--ink-2); }
 .legend .item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -47,16 +75,44 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 .legend .group-items { display: inline-flex; gap: 14px; }
 .legend:has(> .key) { gap: 14px 40px; } /* two-key legend (atlas); the tree keeps the old spacing */
 .legend .key { display: inline-flex; flex-direction: column; gap: 5px; }
-.legend .key-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.legend .key-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .legend .key-items { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
 .legend .ramp { display: block; width: 260px; height: 12px; border-radius: 2px; }
 .legend .ramp-ticks { position: relative; width: 260px; height: 15px; font-size: 12px; color: var(--ink-2); }
 .legend .ramp-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .legend .ramp-ticks span:first-child { transform: none; }
 .legend .ramp-ticks span:last-child { transform: translateX(-100%); }
-.legend .ramp-ticks span:nth-child(2) { transform: translateX(-2px); } /* the average: label starts at its tick */
+.legend .ramp-ends { display: flex; justify-content: space-between; width: 260px; margin-top: 2px; font-size: 12px; color: var(--muted); }
 
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+
+/* search box, left of the trait buttons (atlas.js: search) */
+.atlas-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
+.atlas-head .pills { margin: 12px 0; }
+.search { position: relative; flex: 0 1 300px; min-width: 220px; }
+.search > svg { position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search input {
+  width: 100%; padding: 8px 12px 8px 34px; border: 1px solid #c7c7c7; border-radius: 999px;
+  font: 400 14px var(--sans); color: var(--ink); background: #fff;
+}
+.search input:hover { border-color: var(--ink); }
+.search input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(0, 0, 0, .08); }
+.search-list {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 360px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid var(--rule); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+}
+.search-list li { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 7px; cursor: pointer; }
+.search-list li[aria-selected="true"] { background: #f1f0ec; }
+.search-list li span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.search-list b { font-size: 14px; font-weight: 600; color: var(--ink); }
+.search-list small { overflow: hidden; font-size: 12px; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
+.search-list .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.search-list .dot.nt { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+.search-list .dot.ring { background: transparent !important; border: 3px solid var(--ex); }
+.search-tag { flex: none; padding: 2px 6px; border-radius: 4px; background: #f1f0ec; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+.search-none { color: var(--muted); font-size: 13px; cursor: default; }
+@media (max-width: 640px) { .search { flex-basis: 100%; } }
 .pills button {
   font: 500 13px var(--sans); color: var(--ink); background: #fff;
   border: 1px solid #c7c7c7; border-radius: 999px; padding: 6px 13px; cursor: pointer;
@@ -81,8 +137,11 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 
 /* the stage holds the chart and its corner controls */
 .stage { position: relative; max-width: min(1000px, calc(82vh * 1.5)); margin: 0 auto; }
+.atlas-body .stage { max-width: min(100%, calc(82vh * 1.5)); }
 #chart { display: block; width: 100%; height: auto; }
 #chart .bg { fill: transparent; cursor: zoom-out; }
+#chart { touch-action: pan-y; } /* one finger scrolls the page; two fingers pinch the chart (atlas.js) */
+#chart .mag { stroke: #fff; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .3)); }
 
 .crumbs {
   position: absolute; top: 0; left: 0; z-index: 2; max-width: 70%;

@@ -148,6 +148,9 @@ const leafCircles = world.append("g").selectAll("circle").data(leaves).join("cir
   .style("pointer-events", "all");
 
 const hoverRing = world.append("circle").attr("class", "ring").style("display", "none");
+// Hovering a species grows it into a bigger copy of its dot. The copy ignores the
+// pointer, so the dots under it can still be hovered.
+const mag = world.append("circle").attr("class", "mag").attr("pointer-events", "none").style("display", "none");
 const selectedRing = world.append("circle").attr("class", "ring selected").style("display", "none");
 const labelLayer = svg.append("g").attr("class", "labels").attr("pointer-events", "none");
 const notesLayer = svg.append("g").attr("class", "notes").attr("pointer-events", "none");
@@ -281,6 +284,77 @@ world.on("click", (event) => {
   else zoom(t);
 });
 
+// ---------- pinch to zoom ----------
+// Pinching steps through the same levels as clicking: spread your fingers over a circle
+// to open it, pinch them together to step back out. A long pinch keeps going, one level
+// at a time. Works with trackpads (ctrl + wheel in most browsers, gesture events in
+// Safari) and touch screens (two pointers).
+const chartEl = svg.node();
+const PINCH_STEP_MS = 650; // the shortest time between two levels
+let pinchLockedUntil = 0;
+function pinchStep(dir, clientX, clientY) {
+  const now = performance.now();
+  if (now < pinchLockedUntil || profileOpen()) return false;
+  pinchLockedUntil = now + PINCH_STEP_MS;
+  if (dir > 0) zoomInAt(clientX, clientY);
+  else zoomOut();
+  return true;
+}
+// Open the circle under the point or, over empty space, the nearest one.
+function zoomInAt(clientX, clientY) {
+  const el = document.elementFromPoint(clientX, clientY);
+  const d = el && world.node().contains(el) ? d3.select(el).datum() : null;
+  let t = d && d !== focus ? targetOf(d) : null;
+  if (!t || t.data.bird || focus.ancestors().includes(t)) {
+    const p = new DOMPoint(clientX, clientY).matrixTransform(world.node().getScreenCTM().inverse());
+    const kids = (focus.children ?? []).filter((c) => c.children && c.value > 0);
+    t = d3.least(kids, (c) => Math.hypot(c.x - p.x, c.y - p.y) - c.r);
+    if (t && Math.hypot(t.x - p.x, t.y - p.y) - t.r > t.r) t = null; // too far from any circle
+  }
+  if (t && !t.data.bird) zoom(t);
+}
+// Trackpads: a pinch arrives as wheel events with ctrlKey set.
+let pinchSum = 0;
+let pinchAt = 0;
+chartEl.addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault(); // don't zoom the whole page
+  if (e.timeStamp - pinchAt > 250) pinchSum = 0;
+  pinchAt = e.timeStamp;
+  pinchSum -= e.deltaY;
+  if (Math.abs(pinchSum) > 30 && pinchStep(Math.sign(pinchSum), e.clientX, e.clientY)) pinchSum = 0;
+}, { passive: false });
+// Safari's own trackpad pinch events.
+let gestureScale = 1;
+chartEl.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureScale = 1; });
+chartEl.addEventListener("gesturechange", (e) => {
+  e.preventDefault();
+  const r = e.scale / gestureScale;
+  if ((r > 1.25 || r < 0.8) && pinchStep(r > 1 ? 1 : -1, e.clientX, e.clientY)) gestureScale = e.scale;
+});
+// Touch screens: two fingers. (CSS lets one finger still scroll the page.)
+const fingers = new Map();
+let fingerDist = 0;
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+chartEl.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) fingerDist = spread();
+});
+chartEl.addEventListener("pointermove", (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size !== 2 || !fingerDist) return;
+  const r = spread() / fingerDist;
+  if (r > 1.3 || r < 0.77) {
+    const [a, b] = [...fingers.values()];
+    if (pinchStep(r > 1 ? 1 : -1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) fingerDist = spread();
+  }
+});
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+  chartEl.addEventListener(type, (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) fingerDist = 0; });
+}
+
 // ---------- tooltip ----------
 const stage = document.querySelector(".stage");
 const tooltip = document.getElementById("tooltip");
@@ -289,14 +363,21 @@ world.on("mousemove", (event) => {
   const d = d3.select(event.target).datum();
   const t = d && targetOf(d);
   if (!t || focus.ancestors().includes(t)) return hideTooltip();
-  hoverRing.style("display", null).attr("cx", t.x).attr("cy", t.y).attr("r", t.r);
+  let gap = 16; // from the pointer to the tooltip
+  if (t.data.bird) {
+    hoverRing.style("display", "none");
+    gap += magnify(t, event.target);
+  } else {
+    hideMag();
+    hoverRing.style("display", null).attr("cx", t.x).attr("cy", t.y).attr("r", t.r);
+  }
   tooltip.innerHTML = t.data.bird ? speciesTip(t.data.bird) : groupTip(t);
   tooltip.hidden = false;
   const box = stage.getBoundingClientRect();
-  let x = event.clientX - box.left + 16;
-  let y = event.clientY - box.top + 16;
-  if (x + tooltip.offsetWidth > box.width) x = event.clientX - box.left - tooltip.offsetWidth - 16;
-  if (y + tooltip.offsetHeight > box.height) y = event.clientY - box.top - tooltip.offsetHeight - 16;
+  let x = event.clientX - box.left + gap;
+  let y = event.clientY - box.top + gap;
+  if (x + tooltip.offsetWidth > box.width) x = event.clientX - box.left - tooltip.offsetWidth - gap;
+  if (y + tooltip.offsetHeight > box.height) y = event.clientY - box.top - tooltip.offsetHeight - gap;
   tooltip.style.left = `${Math.max(0, x)}px`;
   tooltip.style.top = `${Math.max(0, y)}px`;
 });
@@ -305,6 +386,30 @@ world.on("mouseleave", hideTooltip);
 function hideTooltip() {
   tooltip.hidden = true;
   hoverRing.style("display", "none");
+  hideMag();
+}
+
+let magFor = null;
+// Grow the hovered species; returns the grown radius in screen pixels.
+function magnify(leaf, el) {
+  const b = leaf.data.bird;
+  const x = +el.getAttribute("cx");
+  const y = +el.getAttribute("cy");
+  const perUnit = (SIZE / view[2]) * (svg.node().clientWidth / (SIZE + 2 * MARGIN)); // screen px per data unit
+  const R = Math.max(leaf.r * 1.8, 16 / perUnit); // at least 16 px across the radius
+  if (magFor !== leaf) {
+    magFor = leaf;
+    mag.raise().style("display", null)
+      .attr("cx", x).attr("cy", y).attr("r", leaf.r)
+      .attr("fill", GONE.has(b.status) ? "#9a9a9a" : STATUS[b.status].color)
+      .attr("stroke-width", 2 / perUnit)
+      .transition().duration(180).ease(d3.easeBackOut).attr("r", R);
+  }
+  return R * perUnit;
+}
+function hideMag() {
+  magFor = null;
+  mag.style("display", "none");
 }
 
 const dot = (s) => `<span class="dot ${GONE.has(s) ? "ring" : s.toLowerCase()}" style="background:${STATUS[s].color}"></span>`;
@@ -479,7 +584,7 @@ function setFilter(key) {
   pills.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.filter === key)));
   leafCircles.classed("faded", (d) => !matches(d.data.bird));
   document.getElementById("shade-title").textContent = key === "all"
-    ? SHADE_TITLE : `Orders & families: share of their ${FILTERS[key].label} threatened`;
+    ? SHADE_TITLE : `Families: Percentage of ${FILTERS[key].label} threatened`;
   clearSelected();
   hideTooltip();
   repack();
@@ -540,28 +645,104 @@ function animateLayout() {
 }
 pills.forEach((p) => p.addEventListener("click", () => setFilter(p.dataset.filter)));
 
-document.getElementById("try-rails").addEventListener("click", () => {
-  setFilter("island");
-  document.querySelector(".atlas").scrollIntoView({ behavior: "smooth" });
-  zoom(groups.find((n) => n.data.name === "Rallidae"));
-});
-
 // ---------- legend ----------
 // Two keys: the shade of group circles, then the status colors of species dots.
-const SHADE_TITLE = "Orders & families: share of species threatened";
+const SHADE_TITLE = "Families: Percentage of threatened";
 const item = (s, label = STATUS[s].name) => `<span class="item">${dot(s)}${label}</span>`;
 const at = (v) => `${(v / SHADE_MAX) * 100}%`;
-const ticks = [[0, "0%"], [base.rate, `│ ${pct(base.rate)}, all birds`], [SHADE_MAX, `${pct(SHADE_MAX)}+`]];
+const ticks = [[0, "0%"], [SHADE_MAX, `${pct(SHADE_MAX)}+`]];
 document.getElementById("legend").innerHTML = `
   <div class="key">
     <span class="key-title" id="shade-title">${SHADE_TITLE}</span>
     <span class="ramp" style="background:linear-gradient(90deg, ${SHADE_STOPS.map(([v, c]) => `${c} ${at(v)}`).join(", ")})"></span>
     <span class="ramp-ticks">${ticks.map(([v, t]) => `<span style="left:${at(v)}">${t}</span>`).join("")}</span>
+    <span class="ramp-ends"><span>← Fewer threatened</span><span>More threatened →</span></span>
   </div>
   <div class="key">
-    <span class="key-title">Species, once you open a family: Red List status</span>
+    <span class="key-title">Individual species status</span>
     <span class="key-items">${item("LC")}${item("NT")}<span class="group"><span class="group-label">Threatened</span><span class="group-items">${item("VU")}${item("EN")}${item("CR")}</span></span>${item("EX", "Extinct")}</span>
   </div>`;
+
+// ---------- search ----------
+// Find any species (common or scientific name), family or order. Picking a group zooms
+// to it; picking a species opens its profile inside its family.
+const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); // "Kākāpō" -> "kakapo"
+const searchIndex = [
+  ...groups.map((g) => ({
+    node: g, label: commonName(g), rank: g.data.level === "family" ? 0 : 1,
+    sub: `${g.data.level === "family" ? "Family" : "Order"} · ${pct(stats(g, false).rate)} threatened`,
+    words: plain(`${commonName(g)} ${g.data.name}`),
+  })),
+  ...leaves.map((l) => ({
+    node: l, label: l.data.bird.name, rank: 2, bird: l.data.bird,
+    sub: `${l.data.bird.sci} · ${commonName(l.parent)}`,
+    words: plain(`${l.data.bird.name} ${l.data.bird.sci}`),
+  })),
+];
+const searchInput = document.getElementById("search-input");
+const searchList = document.getElementById("search-list");
+let hits = [];
+let active = -1;
+function findMatches(raw) {
+  const q = plain(raw.trim());
+  if (q.length < 2) return [];
+  const score = (it) => (it.words.startsWith(q) ? 0 : it.words.includes(` ${q}`) ? 1 : it.words.includes(q) ? 2 : -1);
+  return searchIndex.map((it) => [score(it), it]).filter(([sc]) => sc >= 0)
+    .sort((a, b) => a[0] - b[0] || a[1].rank - b[1].rank || a[1].label.localeCompare(b[1].label))
+    .slice(0, 8).map(([, it]) => it);
+}
+function showMatches() {
+  hits = findMatches(searchInput.value);
+  active = hits.length ? 0 : -1;
+  searchList.innerHTML = hits.map((it, i) => `<li role="option" id="search-${i}" aria-selected="${i === active}">
+      ${it.bird ? dot(it.bird.status) : `<span class="search-tag">${it.node.data.level === "family" ? "Family" : "Order"}</span>`}
+      <span><b>${esc(it.label)}</b><small>${esc(it.sub)}</small></span></li>`).join("")
+    || (plain(searchInput.value.trim()).length >= 2 ? '<li class="search-none">No bird, family or order by that name.</li>' : "");
+  const open = searchList.innerHTML !== "";
+  searchList.hidden = !open;
+  searchInput.setAttribute("aria-expanded", String(open));
+  searchInput.setAttribute("aria-activedescendant", active >= 0 ? `search-${active}` : "");
+}
+function highlight(i) {
+  active = i;
+  searchList.querySelectorAll('[role="option"]').forEach((li, k) => li.setAttribute("aria-selected", String(k === i)));
+  searchInput.setAttribute("aria-activedescendant", `search-${i}`);
+  searchList.querySelector(`#search-${i}`)?.scrollIntoView({ block: "nearest" });
+}
+function closeMatches() {
+  searchList.hidden = true;
+  searchInput.setAttribute("aria-expanded", "false");
+}
+function pick(it) {
+  closeMatches();
+  searchInput.value = it.label;
+  searchInput.blur();
+  const family = it.bird ? it.node.parent : it.node;
+  if (!family.value) setFilter("all"); // the trait filter hid it
+  if (it.bird) openSpecies(it.node); // its profile, over its family
+  else zoom(it.node);
+}
+searchInput.addEventListener("input", showMatches);
+searchInput.addEventListener("focus", () => { if (searchInput.value) showMatches(); });
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); // also keeps the page from turning
+    if (hits.length) highlight((active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (hits[active]) pick(hits[active]);
+  } else if (e.key === "Escape") {
+    e.stopPropagation(); // close the list, not the atlas level
+    if (!searchList.hidden) closeMatches();
+    else { searchInput.value = ""; searchInput.blur(); }
+  }
+});
+searchList.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box
+searchList.addEventListener("click", (e) => {
+  const li = e.target.closest('[role="option"]');
+  if (li) pick(hits[+li.id.slice(7)]);
+});
+searchInput.addEventListener("blur", closeMatches);
 
 // ---------- start ----------
 showLevel();
