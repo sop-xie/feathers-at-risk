@@ -23,7 +23,7 @@
   <div class="handheld">
     <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp, a side-scrolling platform game"></canvas>
   </div>
-  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> music</p>
+  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
 
 <script>
@@ -167,7 +167,24 @@ function spawn() {
   Object.assign(p, { x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
 }
 function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; beat = 0; }
-function die() { lives--; state = 'dead'; deadT = 50; }
+const QUOTES = [
+  'A bird that cannot stand still will never catch anything.',
+  'The water remembers every bird that came before you.',
+  'Patience is a weapon. Stillness is its blade.',
+  'Even dry mud was a river once.',
+  'Fire takes the reeds, but the roots wait for rain.',
+  'You were not made to be fast. You were made to endure.',
+  'Fall, and the swamp still holds you. Rise, and it is yours.',
+  'No net can hold a will that refuses to stay caught.',
+  'This swamp is cruel. That is why it is worth crossing.',
+];
+let cause = '', quote = '';
+function die(why) {
+  lives--; cause = why; deadT = 60; clatter();
+  let q; do q = QUOTES[Math.floor(Math.random() * QUOTES.length)]; while (q === quote);
+  quote = q;
+  state = lives > 0 ? 'dead' : 'over';
+}
 
 function moveX() {
   p.x += p.vx;
@@ -195,12 +212,14 @@ function moveY() {
 
 function step() {
   t++;
+  if (deadT) deadT--; // a moment on the death screen before a key moves on
+  const go = !deadT && (pressed.start || pressed.jump);
   if (state === 'title' || state === 'over' || state === 'win') {
-    if (pressed.start || pressed.jump || pressed.restart) reset();
+    if (go || pressed.restart) reset();
   } else if (pressed.restart) {
     reset();
   } else if (state === 'dead') {
-    if (--deadT <= 0) { if (lives > 0) { spawn(); state = 'play'; } else state = 'over'; }
+    if (go) { spawn(); state = 'play'; }
   } else {
     frames++;
     const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -218,9 +237,10 @@ function step() {
     moveX(); moveY();
     if (p.inv) p.inv--;
     while (checkpoint + 1 < checks.length && p.x >= checks[checkpoint + 1] * T) checkpoint++;
-    for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) f.got = true;
-    if (p.y > 124) die(); // sank into the drained, cracked wetland
-    else if (!p.inv && (fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6)) || nets.some(n => hits(n.x, netY(n), 12, 12)))) die();
+    for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) { f.got = true; chirp(); }
+    if (p.y > 124) die('STUCK IN DRY MUD'); // the drained, cracked wetland
+    else if (!p.inv && fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6))) die('BURNED');
+    else if (!p.inv && nets.some(n => hits(n.x, netY(n), 12, 12))) die('NETTED');
     else if (p.x >= HOME * T) { state = 'win'; jingle(); }
   }
   for (const k in pressed) pressed[k] = false;
@@ -288,6 +308,14 @@ function drawHud() {
   text(String(fish.filter(f => f.got).length).padStart(2, '0') + '/' + fish.length, 45, 2, 'h');
   text(clock(), 158, 2, 'h', 'right');
 }
+function wrap(s, max) { // split into lines of at most max characters, at spaces
+  const lines = [''];
+  for (const w of s.split(' ')) {
+    const l = lines[lines.length - 1];
+    if (l && (l + ' ' + w).length > max) lines.push(w); else lines[lines.length - 1] = l ? l + ' ' + w : w;
+  }
+  return lines;
+}
 function box(x, y, w, h) { rect(x, y, w, h, 'k'); rect(x + 2, y + 2, w - 4, h - 4, 'h'); }
 const blink = () => (t >> 5) & 1;
 
@@ -308,10 +336,12 @@ function draw() {
   drawWorld();
   if (state !== 'dead' || p.y <= 124) drawBird();
   drawHud();
-  if (state === 'over') {
-    box(20, 46, 120, 44);
-    text('GAME OVER', 80, 56, 'k', 'center');
-    if (blink()) text('PRESS START', 80, 72, 'k', 'center');
+  if (state === 'dead' || state === 'over') {
+    box(4, 14, 152, 118);
+    text(state === 'over' ? 'GAME OVER' : cause, 80, 21, 'r', 'center');
+    if (state === 'over') text(cause, 80, 31, 'k', 'center');
+    wrap(quote, 18).forEach((line, i) => text(line, 80, 46 + i * 11, 'k', 'center'));
+    if (!deadT && blink()) text('PRESS START', 80, 117, 'k', 'center');
   } else if (state === 'win') {
     box(4, 16, 152, 104);
     text('HOME AT LAST!', 80, 24, 'k', 'center');
@@ -324,14 +354,17 @@ function draw() {
   }
 }
 
-// ---------- music: chords F – Am – C – Dm, melody in F major pentatonic (F G A C D), 140 bpm ----------
-const MELODY = [ // MIDI notes, one per eighth, 0 = rest; 8 bars, the last one resolves home to F
-  72, 69, 65, 69, 72, 74, 72, 0,   69, 72, 74, 72, 69, 0, 67, 69,   67, 72, 74, 79, 77, 74, 72, 0,   74, 77, 81, 79, 77, 74, 72, 69,
-  72, 69, 65, 69, 72, 74, 72, 0,   69, 72, 74, 72, 69, 0, 67, 69,   67, 72, 74, 79, 77, 74, 72, 0,   74, 72, 69, 67, 65, 0, 0, 0,
+// ---------- music: the IVmaj7 – III7 – vi7 – v7 I7 loop in F (Bbmaj7 A7 Dm7 Cm7 F7), an original melody, 100 bpm ----------
+const MELODY = [ // MIDI notes, one per eighth, 0 = rest; 8 bars
+  77, 0, 74, 72, 69, 72, 74, 0,   73, 0, 76, 0, 79, 76, 73, 69,   74, 77, 81, 0, 79, 77, 74, 72,   75, 72, 70, 72, 69, 72, 75, 0,
+  74, 72, 69, 72, 74, 0, 77, 0,   76, 73, 69, 0, 76, 79, 81, 0,   77, 74, 72, 69, 72, 74, 77, 0,   79, 75, 72, 0, 77, 75, 72, 69,
 ];
-const ROOTS = [41, 45, 48, 50]; // F2 A2 C3 D3, one per bar
-const EIGHTH = 60 / 140 / 2;
-let audio = null, muted = false, beat = 0, nextAt = 0;
+const CHORDS = [ // [bass root, chord tones]; each bar is 8 eighths, the last bar splits Cm7 | F7
+  [46, [58, 62, 65, 69]], [45, [57, 61, 64, 67]], [50, [57, 60, 62, 65]], [48, [55, 58, 60, 63]], [41, [57, 60, 63, 65]],
+];
+const chordAt = b => CHORDS[Math.min(Math.floor(b % 32 / 8) + (b % 32 >= 28 ? 1 : 0), 4)];
+const EIGHTH = 60 / 100 / 2;
+let audio = null, muted = false, beat = 0, nextAt = 0, noise = null;
 function tone(type, midi, at, len, vol) {
   const o = audio.createOscillator(), g = audio.createGain();
   o.type = type; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
@@ -339,18 +372,36 @@ function tone(type, midi, at, len, vol) {
   o.connect(g).connect(audio.destination); o.start(at); o.stop(at + len);
 }
 setInterval(() => { // schedule a little ahead of the audio clock, so the beat stays steady
-  if (!audio || muted || (state !== 'play' && state !== 'dead')) return;
+  if (!audio || muted || state !== 'play') return;
   nextAt = Math.max(nextAt, audio.currentTime + .05);
   while (nextAt < audio.currentTime + .15) {
-    const m = MELODY[beat % MELODY.length];
+    const m = MELODY[beat % MELODY.length], [root, notes] = chordAt(beat);
     if (m) tone('square', m, nextAt, EIGHTH, .05);
-    tone('triangle', ROOTS[Math.floor(beat / 8) % 4] + (beat % 2) * 12, nextAt, EIGHTH, .15); // root, octave, root, octave
+    tone('triangle', root + (beat % 2) * 12, nextAt, EIGHTH, .15); // bass: root, octave, root, octave
+    if (beat % 4 === 2) notes.forEach(n => tone('square', n, nextAt, EIGHTH * .8, .012)); // chord stabs on 2 and 4
     beat++; nextAt += EIGHTH;
   }
 }, 25);
 function jingle() { // F pentatonic run up to the high F
   if (!audio || muted) return;
   [65, 67, 69, 72, 74, 77].forEach((m, i) => tone('square', m, audio.currentTime + .1 + i * .09, i === 5 ? .6 : .09, .06));
+}
+function chirp() { // a lungfish: two quick notes up
+  if (!audio || muted) return;
+  tone('square', 84, audio.currentTime, .06, .05); tone('square', 89, audio.currentTime + .06, .12, .05);
+}
+function clatter() { // shoebills clatter their bills like a machine gun: a burst of short noise clicks
+  if (!audio || muted) return;
+  if (!noise) {
+    noise = audio.createBuffer(1, audio.sampleRate * .04, audio.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  for (let i = 0; i < 16; i++) {
+    const at = audio.currentTime + i * .045, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1400 + (i % 2) * 500;
+    g.gain.setValueAtTime(.5 * (1 - i / 18), at); g.gain.exponentialRampToValueAtTime(.001, at + .03);
+    s.connect(f).connect(g).connect(audio.destination); s.start(at); s.stop(at + .04);
+  }
 }
 
 let last = 0, acc = 0;
