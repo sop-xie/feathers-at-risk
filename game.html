@@ -23,7 +23,7 @@
   <div class="handheld">
     <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp, a side-scrolling platform game"></canvas>
   </div>
-  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart</p>
+  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> music</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
 
 <script>
@@ -154,7 +154,10 @@ const hits = (x, y, w, h) => p.x < x + w && p.x + p.w > x && p.y < y + h && p.y 
 const keys = {}, pressed = {};
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump',
                KeyZ: 'jump', KeyX: 'jump', Space: 'jump', Enter: 'start', KeyR: 'restart' };
-addEventListener('keydown', e => { const k = KEYS[e.code]; if (!k) return; e.preventDefault(); if (!keys[k]) pressed[k] = true; keys[k] = true; });
+addEventListener('keydown', e => {
+  audio ??= new AudioContext(); audio.resume(); // browsers only allow sound after a key press
+  if (e.code === 'KeyM') muted = !muted;
+  const k = KEYS[e.code]; if (!k) return; e.preventDefault(); if (!keys[k]) pressed[k] = true; keys[k] = true; });
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) keys[k] = false; });
 
 const p = { w: 10, h: 14 };
@@ -163,7 +166,7 @@ let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0;
 function spawn() {
   Object.assign(p, { x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
 }
-function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; }
+function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; beat = 0; }
 function die() { lives--; state = 'dead'; deadT = 50; }
 
 function moveX() {
@@ -218,7 +221,7 @@ function step() {
     for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) f.got = true;
     if (p.y > 124) die(); // sank into the drained, cracked wetland
     else if (!p.inv && (fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6)) || nets.some(n => hits(n.x, netY(n), 12, 12)))) die();
-    else if (p.x >= HOME * T) state = 'win';
+    else if (p.x >= HOME * T) { state = 'win'; jingle(); }
   }
   for (const k in pressed) pressed[k] = false;
 }
@@ -319,6 +322,35 @@ function draw() {
     text('VULNERABLE', 81, 89, 'k', 'center'); text('VULNERABLE', 80, 88, 'o', 'center');
     if (blink()) text('PRESS START', 80, 104, 'k', 'center');
   }
+}
+
+// ---------- music: chords F – Am – C – Dm, melody in F major pentatonic (F G A C D), 140 bpm ----------
+const MELODY = [ // MIDI notes, one per eighth, 0 = rest; 8 bars, the last one resolves home to F
+  72, 69, 65, 69, 72, 74, 72, 0,   69, 72, 74, 72, 69, 0, 67, 69,   67, 72, 74, 79, 77, 74, 72, 0,   74, 77, 81, 79, 77, 74, 72, 69,
+  72, 69, 65, 69, 72, 74, 72, 0,   69, 72, 74, 72, 69, 0, 67, 69,   67, 72, 74, 79, 77, 74, 72, 0,   74, 72, 69, 67, 65, 0, 0, 0,
+];
+const ROOTS = [41, 45, 48, 50]; // F2 A2 C3 D3, one per bar
+const EIGHTH = 60 / 140 / 2;
+let audio = null, muted = false, beat = 0, nextAt = 0;
+function tone(type, midi, at, len, vol) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + len * .9);
+  o.connect(g).connect(audio.destination); o.start(at); o.stop(at + len);
+}
+setInterval(() => { // schedule a little ahead of the audio clock, so the beat stays steady
+  if (!audio || muted || (state !== 'play' && state !== 'dead')) return;
+  nextAt = Math.max(nextAt, audio.currentTime + .05);
+  while (nextAt < audio.currentTime + .15) {
+    const m = MELODY[beat % MELODY.length];
+    if (m) tone('square', m, nextAt, EIGHTH, .05);
+    tone('triangle', ROOTS[Math.floor(beat / 8) % 4] + (beat % 2) * 12, nextAt, EIGHTH, .15); // root, octave, root, octave
+    beat++; nextAt += EIGHTH;
+  }
+}, 25);
+function jingle() { // F pentatonic run up to the high F
+  if (!audio || muted) return;
+  [65, 67, 69, 72, 74, 77].forEach((m, i) => tone('square', m, audio.currentTime + .1 + i * .09, i === 5 ? .6 : .09, .06));
 }
 
 let last = 0, acc = 0;
