@@ -78,8 +78,8 @@
       </div>
       <div class="step" data-scene="families">
         <h2>And the danger isn’t spread evenly.</h2>
-        <p>Now <mark>each circle is a family of related birds</mark>, with its threatened species in red. Some families are full of red: <b data-stat="albatross">68%</b> of albatross species are threatened, and <b data-stat="penguin">50%</b> of penguins.</p>
-        <p>Others are untouched. <b data-stat="safeFamilies">34</b> of these <b data-stat="families">156</b> families have no threatened species at all.</p>
+        <p>Now <mark>each circle is a family of related birds</mark>, with its threatened species in red. Some families are full of red: <b data-stat="albatross">68%</b> of albatross species and <b data-stat="penguin">50%</b> of penguins are threatened.</p>
+        <p>Others are untouched: <b data-stat="safeFamilies">34</b> of <b data-stat="families">156</b> families have no threatened species.</p>
         <p class="how">Families with fewer than 5 species are left out, including the shoebill’s: it’s the only species in its family.</p>
       </div>
       <!-- A full-screen question: the chart grows, moves to the middle and fades behind it. -->
@@ -96,7 +96,10 @@
       </div>
       <div class="step" data-scene="habitat">
         <h2>Seabirds are in the most trouble.</h2>
-        <p><b data-stat="sea">41%</b> of species that live mainly at sea are threatened, <b data-stat="seaTimes">3.5</b> times the rate for all birds.</p>
+        <ul>
+          <li><b data-stat="sea">41%</b> of species that live mainly at sea are threatened</li>
+          <li><b data-stat="seaTimes">3.5</b> times the rate for all birds</li>
+        </ul>
         <p><span class="but">But</span> about half of them, <b data-stat="seaTwo">118</b> of <b data-stat="seaN">235</b>, come from just two families: albatrosses, and petrels and shearwaters. <mark>Is the risk about the sea, or about those families?</mark></p>
         <details class="aside">
           <summary>Why are some pixels bigger than others?</summary>
@@ -123,7 +126,7 @@
       </div>
       <div class="step" data-scene="islandFamilies">
         <h2>This time, the pattern holds.</h2>
-        <p>Same three families, now split by where they breed: everywhere else on the left, islands only on the right.</p>
+        <p>Same three families, now shown by where they breed: everywhere else on the left, islands only on the right.</p>
         <p>In all three, island-only species are threatened far more often. Across all <b data-stat="islandAll">82</b> families we checked, that’s true in <b data-stat="islandYes">68</b>. <mark>Unlike size, islands raise the risk even among close relatives.</mark></p>
         <p class="how">Includes families with at least three island-only and three other species.</p>
       </div>
@@ -131,14 +134,14 @@
         <h2>And risks stack up.</h2>
         <p>Count how many of these five traits each species has:</p>
         <ul>
-          <li>breeds only on islands</li>
-          <li>lays one egg at a time</li>
-          <li>is in the heaviest quarter (<b data-stat="bigMass">121 g</b> or more)</li>
-          <li>lives at sea, on the coast or in wetlands</li>
-          <li>has a specialized diet and habitat</li>
+          <li>Breeds only on islands</li>
+          <li>Lays one egg at a time</li>
+          <li>Is in the heaviest quarter (<b data-stat="bigMass">121 g</b> or more)</li>
+          <li>Lives at sea, on the coast or in wetlands</li>
+          <li>Has a specialized diet and habitat</li>
         </ul>
-        <p>With none of them, <b data-stat="stack0">4%</b> of species are threatened. With four or five, it’s <b data-stat="stack4">41%</b>, about <b data-stat="stackTimes">10</b> times as many.</p>
-        <p>The shoebill has three: it’s heavy, lives in wetlands, and has a specialized diet and habitat. Among species with three, <b data-stat="stack3">31%</b> are threatened.</p>
+        <p>With no traits, <b data-stat="stack0">4%</b> of species are threatened. With four or five, it’s <b data-stat="stack4">41%</b>, about <b data-stat="stackTimes">10</b> times as many.</p>
+        <p>The shoebill has three: it’s heavy, lives in wetlands, and has a specialized diet and habitat. Among species with three traits, <b data-stat="stack3">31%</b> are threatened.</p>
       </div>
     </div>
   </section>

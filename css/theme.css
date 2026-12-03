@@ -7,6 +7,7 @@
   /* the screen */
   --paper: #c9d79a;    /* the olive LCD */
   --paper-2: #b7c886;  /* a shade darker: panels, open circles */
+  --stage: #a9bc72;    /* behind the charts, darker than the page (back to var(--paper) to undo) */
   --hi: #e5edc4;       /* the lightest shade: boxes, tooltips */
   --mid: #7d9a4b;
   --ink: #10230f;
@@ -108,7 +109,7 @@ a { color: var(--ink); }
 .step .key.status { background: none; border: 0; box-shadow: none; clip-path: none; padding: 0 2px; line-height: 1.1; }
 .step .key .dot { width: 15px; height: 15px; border-radius: 0; box-shadow: none; border: 2px solid var(--ink); }
 .step mark, .takeaway mark { --hl-color: var(--hl); }
-.step mark { background-image: linear-gradient(var(--hl), var(--hl)); }
+.step mark { background-image: linear-gradient(var(--hl), var(--hl)); background-position: 0 50%; } /* band centered on the text */
 .takeaway mark { background-image: linear-gradient(var(--hl), var(--hl)); border-radius: 0; }
 
 /* the shoebill's facts, over its pixel-art photo */
@@ -117,8 +118,10 @@ a { color: var(--ink); }
 .facts .left b { font-family: var(--pixel); font-size-adjust: none; font-size: 1.9em; line-height: 1.4; }
 
 /* chart labels on the story stage */
-.story-stage { background: var(--paper); }
-.story-stage svg text { font-size-adjust: none; font-size: 23px; fill: var(--ink-2); stroke: var(--paper); }
+.story-stage { background: var(--stage); transition: background-color .6s; }
+/* the bird's page keeps the plain page color: its big name runs over into the stage */
+.story[data-scene="hero"] .story-stage { background: var(--paper); }
+.story-stage svg text { font-size-adjust: none; font-size: 23px; fill: var(--ink-2); stroke: var(--stage); }
 .story-stage svg .b { fill: var(--ink); font-weight: 400; }
 .story-stage svg .small { font-size: 20px; }
 .story-stage svg .muted { fill: var(--muted); }
@@ -232,4 +235,8 @@ circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
 .step .aside p { margin-top: 10px; padding: 12px 16px; font-size: 19px; line-height: 1.32; background: var(--hi); border: 3px solid var(--ink); }
 
 .step .key.status .dot { width: 18px; border: 0; }
+/* status key: a little air between the colors, and between each color and its name */
+.step .key.status { gap: 5px; letter-spacing: .04em; }
+.step .key.status .item { gap: 12px; }
+.step .key.status .dot { margin-block: 0; }
 @media (max-width: 860px), (max-height: 800px) { .step .key.status .dot { width: 15px; height: 15px; border: 2px solid var(--ink); } }

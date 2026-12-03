@@ -204,10 +204,12 @@ function tagFeatured(g, s, dx, dy, W) {
   const y = s.y[featured.i];
   const len = Math.hypot(dx, dy);
   const gap = s.r[featured.i] + 4;
-  const anchor = x + dx > W - 34 ? "end" : x + dx < 34 ? "start" : "middle";
   g.append("line").attr("x1", x + (dx / len) * gap).attr("y1", y + (dy / len) * gap)
     .attr("x2", x + dx).attr("y2", y + dy);
-  text(g, x + dx + (anchor === "end" ? 6 : anchor === "start" ? -6 : 0), y + dy + (dy < 0 ? -5 : 15), [{ strong: featured.name }], { anchor });
+  // Centered over its line, nudged only as far as needed to stay on the stage.
+  const half = textWidth(featured.name, "b") / 2;
+  const cx = Math.max(half, Math.min(W - half, x + dx));
+  text(g, cx, y + dy + (dy < 0 ? -5 : 15), [{ strong: featured.name }]);
 }
 
 // ---------- scenes: the hook ----------
@@ -394,7 +396,10 @@ function columns({ W, H }, groups, axis = null) {
     list.forEach((b, j) => {
       put(s, b, x + ((j % across) + 0.5) * dx, bottom - (Math.floor(j / across) + 0.5) * dy, r, b.threatened ? 1 : FADED);
     });
-    return { ...group, ...tally(list), x };
+    // The black line sits on top of the highest row that holds a threatened species, so it
+    // never cuts through a row (it can read up to one row above the exact share).
+    const lineY = bottom - Math.ceil(list.filter((b) => b.threatened).length / across) * dy;
+    return { ...group, ...tally(list), x, lineY };
   });
   const yAt = (share) => bottom - share * height;
   const colOf = cols.find((c) => c.test(featured));
@@ -404,7 +409,7 @@ function columns({ W, H }, groups, axis = null) {
     cols.forEach((c) => {
       const mid = c.x + width / 2;
       g.append("line").attr("class", "share").attr("x1", c.x - 2).attr("x2", c.x + width + 2)
-        .attr("y1", yAt(c.rate)).attr("y2", yAt(c.rate));
+        .attr("y1", c.lineY).attr("y2", c.lineY);
       text(g, mid, top - 14, [{ strong: pct(c.rate) }], { cls: `rate${c.main ? " main" : ""}${tight ? " tight" : ""}` });
       text(g, mid, bottom + 8 + smallPx, [...c.label.map((l) => (c.main ? { strong: l } : l)), num(c.n)], { cls: "small" })
         .select("tspan:last-child").attr("class", "muted");
@@ -414,8 +419,9 @@ function columns({ W, H }, groups, axis = null) {
       text(g, left + (W - left) / 2, bottom + axisY + 1.3 * smallPx, [axis[1]], { cls: "small muted" });
     }
     g.append("line").attr("class", "average").attr("x1", left).attr("x2", W).attr("y1", yAt(base.rate)).attr("y2", yAt(base.rate));
-    text(g, left - 6, yAt(base.rate) - 9, ["All", "birds", { strong: pct(base.rate) }], { anchor: "end", cls: "small" });
-    if (colOf) tagFeatured(g, s, 0, -Math.max(30, s.y[featured.i] - yAt(colOf.rate) + 26), W);
+    // Three lines 1.2em apart, centered on the dashed line (the middle line's letters straddle it).
+    text(g, left - 6, yAt(base.rate) - 0.85 * smallPx, ["All", "birds", { strong: pct(base.rate) }], { anchor: "end", cls: "small" });
+    if (colOf) tagFeatured(g, s, 0, -Math.max(30, s.y[featured.i] - colOf.lineY + 26), W);
   };
   s.tip = (b) => {
     const c = cols.find((col) => col.test(b));
@@ -680,6 +686,7 @@ function makeStory(section) {
   const start = blank();  // where this move began
   let scene = null;       // where this move is going
   let sceneName = first;
+  section.dataset.scene = first; // lets the CSS style the stage per scene
   let oldBack = null;     // the previous scene's shapes, while they fade out
   let progress = 1;
   let box = { W: 0, H: 0 };
@@ -700,6 +707,7 @@ function makeStory(section) {
 
   function go(name, animate = true) {
     sceneName = name;
+    section.dataset.scene = name;
     if (!box.W) return;
     if (timer) timer.stop();
     const previous = scene;
