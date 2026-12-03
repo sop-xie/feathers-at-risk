@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme draft: Field Deck</title>
+<link rel="icon" href="data:,">
+<!-- Theme draft for review only. Not part of the site; don't commit it. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,600&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --table: #efe5cf; --table-2: #e6d8bb; --ink: #2a2017; --ink-2: #4a3d30; --muted: #7d6e5d;
+    --card: #fbf6ea; --card-2: #f4ecda; --gold: #c19a3a; --gold-2: #e5c776; --rule: #dccfb4;
+    --threat: #b8402c; --safe: #cfc6b3;
+    --display: "Fraunces", "Iowan Old Style", Georgia, serif;
+    --sans: "Figtree", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    /* habitat "types": the frame color of each card */
+    --t-wetland: #2f7b80; --t-sea: #2c5a86; --t-forest: #4d7537; --t-grassland: #b08a2c;
+    --t-coastal: #b8693f; --t-artificial: #6f6660; --t-other: #7c6a8e;
+    /* Red List status, as in the charts */
+    --lc: #2fa283; --nt: #d9cfa4; --vu: #f19d4c; --en: #d9533f; --cr: #9b1b1b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 20px 80px; color: var(--ink); font-family: var(--sans);
+    background-color: var(--table);
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(255, 250, 235, .7), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .15 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .note-bar { max-width: 1180px; margin: 0 auto; padding-block: 18px; font-size: 14px; color: var(--ink-2); }
+  .note-bar b { color: var(--ink); }
+  section { max-width: 1180px; margin: 0 auto; padding-block: 56px; border-top: 1px dashed rgba(90, 70, 40, .25); }
+  .tag { margin: 0 0 28px; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- title page ---------- */
+  .title { text-align: center; border-top: 0; padding-top: 24px; }
+  .set-badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+    background: var(--ink); color: var(--gold-2); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+  }
+  .title h1 {
+    margin: 18px 0 8px; font-family: var(--display); font-weight: 900; font-size: clamp(56px, 9vw, 128px);
+    line-height: .92; letter-spacing: -.02em; color: var(--ink);
+    text-shadow: 0 2px 0 rgba(255, 255, 255, .6);
+  }
+  .title .dek { margin: 0 auto; max-width: 30em; font-family: var(--display); font-style: italic; font-size: clamp(19px, 2vw, 26px); color: var(--ink-2); }
+  .hand { position: relative; height: 400px; margin: 30px auto 18px; max-width: 900px; }
+  .hand .card { position: absolute; left: 50%; top: 34px; width: 226px; transform-origin: 50% 120%; transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; }
+  .hand .card:hover { z-index: 9; box-shadow: 0 30px 50px rgba(60, 40, 10, .35); }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 8px; }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 12px; border: 0;
+    font: 800 15px/1 var(--sans); letter-spacing: .02em; text-decoration: none; cursor: pointer;
+    color: #fff8e6; background: linear-gradient(#c24a33, #9c3221); box-shadow: 0 4px 0 #6f2216, 0 8px 18px rgba(80, 30, 10, .25);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #6f2216, 0 4px 10px rgba(80, 30, 10, .25); }
+  .btn.ghost { color: var(--ink); background: linear-gradient(var(--card), var(--card-2)); box-shadow: 0 4px 0 var(--rule), 0 8px 18px rgba(80, 60, 20, .12); }
+  .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  /* ---------- the card ---------- */
+  .card {
+    --type: var(--t-other);
+    position: relative; width: 320px; padding: 9px; border-radius: 18px; color: var(--ink);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--type) 78%, white), var(--type) 55%, color-mix(in srgb, var(--type) 80%, black));
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 14px 30px rgba(60, 40, 10, .25), 0 2px 4px rgba(60, 40, 10, .2);
+  }
+  .card .face {
+    position: relative; border-radius: 12px; padding: 12px 12px 10px; overflow: hidden;
+    background:
+      radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, .7), transparent 55%),
+      linear-gradient(var(--card), var(--card-2));
+    box-shadow: 0 0 0 2px var(--gold) inset, 0 0 0 4px rgba(255, 255, 255, .55) inset;
+  }
+  .card header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+  .type-disc { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--type); color: #fff; box-shadow: 0 0 0 2px var(--gold-2); }
+  .type-disc svg { width: 18px; height: 18px; }
+  .card h3 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 22px; line-height: 1; letter-spacing: -.01em; }
+  .risk { display: flex; align-items: baseline; gap: 3px; color: var(--threat); }
+  .risk small { font-size: 9.5px; font-weight: 800; letter-spacing: .1em; color: var(--muted); align-self: center; line-height: 1.05; text-align: right; }
+  .risk b { font-family: var(--display); font-size: 30px; font-weight: 900; line-height: .9; }
+  .risk i { font-style: normal; font-weight: 800; font-size: 14px; }
+  .sub { margin: 4px 0 8px 38px; font-size: 12px; color: var(--muted); }
+  .sub em { font-family: var(--display); font-size: 13px; color: var(--ink-2); }
+  .art { position: relative; aspect-ratio: 5 / 4; border-radius: 9px; overflow: hidden; background: #d8ccb2; box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--card); }
+  .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .art .no { position: absolute; left: 7px; bottom: 7px; padding: 3px 7px; border-radius: 6px; background: rgba(30, 22, 14, .72); color: #f8ecd0; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; }
+  .gem { position: absolute; right: 8px; bottom: 7px; display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 999px; background: rgba(251, 246, 234, .92); font-size: 10.5px; font-weight: 800; letter-spacing: .05em; }
+  .gem i { width: 13px; height: 13px; transform: rotate(45deg); border-radius: 2px; background: var(--s); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .25) inset; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 8px; border-radius: 9px; background: rgba(193, 154, 58, .13); }
+  .stats div { padding: 6px 4px; text-align: center; }
+  .stats div + div { border-left: 1px solid rgba(193, 154, 58, .35); }
+  .stats dt { font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .stats dd { margin: 2px 0 0; font-weight: 800; font-size: 14px; display: flex; justify-content: center; align-items: center; gap: 2px; min-height: 18px; }
+  .egg { width: 10px; height: 13px; flex: none; }
+  .egg.maybe { opacity: .4; }
+  .eggs-text { margin-left: 3px; }
+  .abilities { margin: 0; padding: 0; list-style: none; }
+  .abilities li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--rule); }
+  .abilities .ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--threat); color: #fff6e8; }
+  .abilities .ico svg { width: 16px; height: 16px; }
+  .abilities b { display: block; font-family: var(--display); font-size: 14.5px; line-height: 1.1; }
+  .abilities span { font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+  .abilities .none { display: block; padding: 6px 0; font-size: 12px; font-style: italic; color: var(--muted); border-top: 1px solid var(--rule); }
+  .flavor { margin: 6px 0 6px; padding: 7px 9px; border-radius: 8px; background: rgba(255, 255, 255, .55); font-family: var(--display); font-style: italic; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+  .card footer { display: flex; justify-content: space-between; gap: 8px; font-size: 9.5px; color: var(--muted); }
+  .card footer a { color: inherit; }
+  .card .count { font-weight: 800; color: var(--ink-2); letter-spacing: .04em; }
+
+  .card h3 { min-width: 0; text-wrap: balance; }
+  .chips { display: none; }
+
+  /* small cards in the hand: same card, less detail. The traits become a row of icons. */
+  .card.mini { padding: 7px; border-radius: 15px; }
+  .card.mini .face { padding: 9px 9px 8px; border-radius: 10px; }
+  .card.mini .sub, .card.mini .flavor, .card.mini footer, .card.mini .abilities { display: none; }
+  .card.mini header { gap: 6px; min-height: 36px; }
+  .card.mini .type-disc { width: 24px; height: 24px; }
+  .card.mini .type-disc svg { width: 15px; height: 15px; }
+  .card.mini h3 { font-size: 15px; line-height: 1.02; }
+  .card.mini.long h3 { font-size: 13px; }
+  .card.mini .risk b { font-size: 21px; }
+  .card.mini .risk small { font-size: 8px; }
+  .card.mini .art { margin-top: 7px; }
+  .card.mini .stats { margin: 9px 0 7px; }
+  .card.mini .stats dd { font-size: 12.5px; }
+  .card.mini .chips { display: flex; align-items: center; gap: 4px; min-height: 22px; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+  .chips .ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--threat); color: #fff6e8; }
+  .chips .ico svg { width: 14px; height: 14px; }
+  .chips .label { margin-left: auto; }
+  .chips .none { font-style: italic; font-weight: 600; letter-spacing: 0; }
+
+  /* ---------- the bird's page ---------- */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 56px; align-items: center; }
+  .hero .lead { margin: 0 0 6px; font-family: var(--display); font-size: 26px; color: var(--ink-2); }
+  .hero h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(64px, 8vw, 116px); line-height: .9; letter-spacing: -.03em; }
+  .hero .how { max-width: 30em; margin: 22px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  .hero .card { width: 360px; transform: rotate(2deg); }
+  .hero .card h3 { font-size: 25px; }
+
+  /* ---------- a story step and its chart ---------- */
+  .step-demo { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .rule-card {
+    padding: 22px 22px 18px; border-radius: 16px; background: linear-gradient(var(--card), var(--card-2));
+    box-shadow: 0 0 0 2px var(--gold) inset, 0 12px 28px rgba(60, 40, 10, .18);
+  }
+  .rule-card h2 { margin: 0 0 10px; font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1.05; }
+  .rule-card p { margin: 0 0 12px; font-size: 16.5px; line-height: 1.5; color: var(--ink-2); }
+  .rule-card ul { margin: 0 0 12px; padding: 0; list-style: none; }
+  .rule-card li { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 15px; }
+  .rule-card li .ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--threat); color: #fff6e8; }
+  .rule-card li svg { width: 14px; height: 14px; }
+  mark { padding: 0 .12em; border-radius: 3px; background: linear-gradient(rgba(229, 199, 118, .7), rgba(229, 199, 118, .7)) no-repeat 0 88% / 100% 60%; color: inherit; }
+  .board {
+    position: relative; padding: 26px 22px 16px; border-radius: 22px;
+    background: radial-gradient(ellipse at 50% 0%, #3a5a48, #263f33 70%); box-shadow: 0 0 0 6px #6b4f2a, 0 0 0 8px var(--gold), 0 18px 40px rgba(40, 25, 5, .35);
+  }
+  .board svg { display: block; width: 100%; height: auto; }
+  .board text { font-family: var(--sans); fill: #f6ecd2; }
+
+  /* ---------- pieces ---------- */
+  .kit { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px; }
+  .kit h4 { margin: 0 0 12px; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .tokens, .types { display: flex; flex-wrap: wrap; gap: 10px; }
+  .token { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .token i {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 900; color: #fff;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--s) 70%, white), var(--s) 60%); box-shadow: 0 0 0 2px var(--gold), 0 3px 6px rgba(60, 40, 10, .25);
+  }
+  .token i.dark { color: var(--ink); }
+  .type { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 5px; border-radius: 999px; background: var(--type); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 0 0 0 2px var(--gold-2) inset; }
+  .type svg { width: 20px; height: 20px; padding: 2px; border-radius: 50%; background: rgba(255, 255, 255, .2); }
+
+  @media (max-width: 860px) {
+    .hero, .step-demo { grid-template-columns: 1fr; }
+    .hero .card { margin: 0 auto; width: min(360px, 100%); transform: none; }
+  }
+  @media (max-width: 560px) {
+    .hand { height: 300px; margin-top: 22px; }
+    .hand .card { top: 26px; width: 150px; }
+    .card.mini .risk small { display: none; }
+    .card.mini h3 { font-size: 12.5px; }
+    .card.mini.long h3 { font-size: 11px; }
+    .card.mini .risk b { font-size: 17px; }
+    .card.mini .type-disc { display: none; }
+    .card.mini header { grid-template-columns: 1fr auto; min-height: 30px; }
+    .card.mini .stats div:last-child { display: none; }
+    .card.mini .stats { grid-template-columns: repeat(2, 1fr); }
+    .card.mini .chips .label { display: none; }
+    .card.mini .chips .ico { width: 18px; height: 18px; }
+    .card.mini .art .no { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hand .card, .btn { transition: none; } }
+</style>
+</head>
+<body>
+<p class="note-bar"><b>Theme draft: “Field Deck.”</b> A card-game look for Feathers at Risk, shown on the title page, the bird’s page, one story step and its chart, and the small pieces (buttons, keys, badges). Every number comes from our data. Hover over the cards in the hand.</p>
+
+<!-- 1 · title page -->
+<section class="title">
+  <span class="set-badge">★ A field deck of 10,922 birds ★</span>
+  <h1>Feathers at Risk</h1>
+  <p class="dek">Can a bird’s traits determine its extinction risk?</p>
+  <div class="hand" id="hand"></div>
+  <div class="actions">
+    <a class="btn" href="#">Draw your first card ↓</a>
+    <a class="btn ghost" href="#">Skip to the atlas</a>
+  </div>
+</section>
+
+<!-- 2 · the bird's page -->
+<section>
+  <p class="tag">The bird’s page</p>
+  <div class="hero">
+    <div>
+      <p class="lead">Here’s our favorite bird:</p>
+      <h2>The<br>Shoebill</h2>
+      <p class="how">The photo bubble becomes the bird’s card. The corner number is its <b>trait risk</b>: how often species with the same number of high-risk traits are threatened. Every bird in the atlas could get a card like this.</p>
+    </div>
+    <div id="hero-card"></div>
+  </div>
+</section>
+
+<!-- 3 · a story step -->
+<section>
+  <p class="tag">A story step and its chart</p>
+  <div class="step-demo">
+    <div class="rule-card">
+      <h2>And risks stack up.</h2>
+      <p>Count how many of these five high-risk traits each species has:</p>
+      <ul id="trait-list"></ul>
+      <p>With none of them, <b id="s0"></b> of species are threatened. With four or five, it’s <b id="s4"></b>, <mark>about <span id="sx"></span> times as many.</mark></p>
+    </div>
+    <div class="board"><svg id="board" viewBox="0 0 640 400" role="img" aria-label="Share of species threatened, by number of high-risk traits"></svg></div>
+  </div>
+</section>
+
+<!-- 4 · pieces -->
+<section>
+  <p class="tag">The pieces</p>
+  <div class="kit">
+    <div><h4>Red List status tokens (the chart key)</h4><div class="tokens" id="tokens"></div></div>
+    <div><h4>Habitat types (card frames)</h4><div class="types" id="types"></div></div>
+    <div><h4>Buttons</h4><div class="actions" style="justify-content:flex-start"><a class="btn" href="#">Explore the atlas</a><a class="btn ghost" href="#">Build a bird</a></div></div>
+  </div>
+</section>
+
+<script type="module">
+import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { FAMILY_NAMES } from "./js/names.js";
+
+// ---------- icons (simple line drawings, drawn for this page) ----------
+const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const ICON = {
+  Wetland: svg('<path d="M7 21V9M12 21V5M17 21V10"/><rect x="5.5" y="9" width="3" height="5" rx="1.5" fill="currentColor"/><rect x="10.5" y="5" width="3" height="5" rx="1.5" fill="currentColor"/><path d="M3 21h18"/>'),
+  Sea: svg('<path d="M2 9c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6 0"/><path d="M2 15c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6 0"/>'),
+  Forest: svg('<path d="M12 3l6 8h-3l4 6H5l4-6H6z"/><path d="M12 17v4"/>'),
+  Grassland: svg('<path d="M4 20c0-5 1-8 3-11M8 20c0-4 .5-7 1.5-9M12 20V8M16 20c0-4-.5-7-1.5-9M20 20c0-5-1-8-3-11"/>'),
+  Coastal: svg('<path d="M3 18c2.5-2 4.5-2 7 0s4.5 2 7 0 2.5-1.3 4-1"/><path d="M14 13a5 5 0 0 1 7-4.5"/><circle cx="8" cy="8" r="3"/>'),
+  Artificial: svg('<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>'),
+  Other: svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>'),
+  island: svg('<path d="M3 19c3-3 15-3 18 0"/><path d="M12 17V8"/><path d="M12 8c-2-3-6-3-7-1M12 8c2-3 6-3 7-1M12 8c-1-3 1-5 3-5"/>'),
+  oneEgg: svg('<path d="M12 3c-4 0-6.5 6-6.5 10a6.5 6.5 0 0 0 13 0C18.5 9 16 3 12 3z"/>'),
+  heavy: svg('<path d="M8 8a4 4 0 0 1 8 0"/><path d="M5 9h14l2 11H3z"/><path d="M10 14h4"/>'),
+  water: svg('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'),
+  specialist: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+};
+const TRAITS = [
+  { key: "island", name: "Island-bound", text: "Breeds only on islands." },
+  { key: "oneEgg", name: "Single clutch", text: "Lays one egg at a time." },
+  { key: "heavy", name: "Heavyweight", text: "" }, // filled in with the weight cutoff below
+  { key: "water", name: "Water-dweller", text: "Lives at sea, on coasts or in wetlands." },
+  { key: "specialist", name: "Picky specialist", text: "Has a specialized diet and habitat." },
+];
+const STATUS = {
+  LC: { name: "Least concern", color: "var(--lc)" }, NT: { name: "Near threatened", color: "var(--nt)", dark: true },
+  VU: { name: "Vulnerable", color: "var(--vu)" }, EN: { name: "Endangered", color: "var(--en)" }, CR: { name: "Critically endangered", color: "var(--cr)" },
+};
+const TYPE = { Wetland: "wetland", Sea: "sea", Forest: "forest", Grassland: "grassland", Coastal: "coastal", Artificial: "artificial" };
+const typeVar = (h) => `var(--t-${TYPE[h] ?? "other"})`;
+const typeName = (h) => (TYPE[h] ? (h === "Artificial" ? "Towns & farms" : h) : "Other");
+
+// ---------- data: the same trait rules as the story ----------
+const rows = (await d3.csv("data/birds_atlas.csv")).filter((d) => STATUS[d.status]);
+const bigMass = d3.quantile(rows, 0.75, (d) => +d.mass);
+TRAITS[2].text = `In the heaviest quarter of birds (${Math.round(bigMass)} g or more).`;
+const WATER = new Set(["Sea", "Coastal", "Wetland"]);
+rows.forEach((d, i) => {
+  d.no = i + 1;
+  d.has = {
+    island: d.island === "1",
+    oneEgg: d.clutch_max !== "" && +d.clutch_max <= 1,
+    heavy: +d.mass >= bigMass,
+    water: WATER.has(d.habitat),
+    specialist: +d.esi >= 1.69,
+  };
+  d.risks = Object.values(d.has).filter(Boolean).length;
+  d.threatened = ["VU", "EN", "CR"].includes(d.status);
+});
+const rateBy = d3.range(5).map((k) => {
+  const list = rows.filter((d) => Math.min(d.risks, 4) === k);
+  return { k, n: list.length, rate: d3.mean(list, (d) => d.threatened) };
+});
+const pct = d3.format(".0%");
+const num = d3.format(",");
+const fmtMass = (g) => (g >= 1000 ? `${d3.format(".1~f")(g / 1000)} kg` : `${Math.round(g)} g`);
+
+// ---------- photos: Wikipedia's main image, credited from Commons ----------
+async function photo(sci) {
+  if (sci === "Balaeniceps rex") return { src: "assets/shoebill.jpg?v=3", credit: "Quartl, CC BY-SA 3.0", pos: "50% 40%" };
+  try {
+    const api = async (host, p) => (await fetch(`https://${host}/w/api.php?${new URLSearchParams({ ...p, format: "json", origin: "*" })}`)).json();
+    const page = Object.values((await api("en.wikipedia.org", { action: "query", titles: sci, prop: "pageimages", piprop: "name", redirects: "1" })).query.pages)[0];
+    const file = Object.values((await api("commons.wikimedia.org", {
+      action: "query", titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "640",
+      iiextmetadatafilter: "Artist|LicenseShortName",
+    })).query.pages)[0].imageinfo[0];
+    const artist = new DOMParser().parseFromString(file.extmetadata.Artist?.value ?? "", "text/html").body.textContent.trim();
+    return { src: file.thumburl, credit: `${artist}, ${file.extmetadata.LicenseShortName?.value ?? ""}`, href: file.descriptionurl };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- the card ----------
+const FLAVOR = {
+  "Balaeniceps rex": "Stands motionless for ages in the swamp, then lunges for lungfish with that enormous bill.",
+  "Pithecophaga jefferyi": "One of the largest eagles in the world, and the national bird of the Philippines.",
+  "Fratercula arctica": "Can carry a row of small fish crosswise in its bill on the way back to its burrow.",
+  "Apteryx mantelli": "A flightless night forager that finds worms by smell, with nostrils at the tip of its bill.",
+  "Passer domesticus": "Has followed people around the world, from farmyards to city cafés.",
+};
+async function card(sci, { mini = false } = {}) {
+  const d = rows.find((r) => r.sci === sci);
+  const st = STATUS[d.status];
+  const risk = rateBy[Math.min(d.risks, 4)];
+  const held = TRAITS.filter((t) => d.has[t.key]);
+  // Eggs per clutch: one egg drawing each (faded beyond the smallest clutch), or a range when there are many.
+  const EGG = (cls = "") => `<svg class="egg${cls}" viewBox="0 0 10 13" aria-hidden="true"><path d="M5 .8C2.6.8.9 5 .9 7.9a4.1 4.1 0 0 0 8.2 0C9.1 5 7.4.8 5 .8z" fill="#f3e6c8" stroke="#4a3d30" stroke-width="1.2"/></svg>`;
+  const lo = +d.clutch_min, hi = +d.clutch_max;
+  const eggs = d.clutch_max === "" ? "?"
+    : hi <= 4 ? d3.range(hi).map((i) => EGG(i >= lo ? " maybe" : "")).join("")
+      : `${EGG()}<span class="eggs-text">${lo}–${hi}</span>`;
+  const p = await photo(sci);
+  const el = document.createElement("article");
+  el.className = `card${mini ? " mini" : ""}${d.name.length > 14 ? " long" : ""}`;
+  el.style.setProperty("--type", typeVar(d.habitat));
+  el.innerHTML = `
+    <div class="face">
+      <header>
+        <span class="type-disc" title="${typeName(d.habitat)}">${ICON[d.habitat] ?? ICON.Other}</span>
+        <h3>${d.name}</h3>
+        <span class="risk" title="Trait risk: ${pct(risk.rate)} of the ${num(risk.n)} species with ${d.risks >= 4 ? "4 or 5" : d.risks} high-risk trait${d.risks === 1 ? "" : "s"} are threatened">
+          <small>TRAIT<br>RISK</small><b>${Math.round(risk.rate * 100)}</b><i>%</i></span>
+      </header>
+      <p class="sub"><em>${d.sci}</em> · ${FAMILY_NAMES[d.family] ?? (d.sci === "Balaeniceps rex" ? "the only species in its family" : d.family)}</p>
+      <div class="art">
+        ${p ? `<img src="${p.src}" alt="${d.name}" style="object-position:${p.pos ?? "50% 35%"}">` : ""}
+        <span class="no">No. ${String(d.no).padStart(5, "0")}</span>
+        <span class="gem" style="--s:${st.color}"><i></i>${d.status}</span>
+      </div>
+      <dl class="stats">
+        <div><dt>Weight</dt><dd>${fmtMass(+d.mass)}</dd></div>
+        <div><dt>Eggs</dt><dd>${eggs}</dd></div>
+        <div><dt>Habitat</dt><dd>${typeName(d.habitat)}</dd></div>
+      </dl>
+      <ul class="abilities">
+        ${held.length ? held.map((t) => `<li><span class="ico">${ICON[t.key]}</span><div><b>${t.name}</b><span>${t.text}</span></div></li>`).join("")
+          : `<li class="none">No high-risk traits.</li>`}
+      </ul>
+      <div class="chips">${held.length ? held.map((t) => `<span class="ico" title="${t.name}">${ICON[t.key]}</span>`).join("") + `<span class="label">${held.length} of 5 traits</span>`
+        : `<span class="none">No high-risk traits</span>`}</div>
+      <p class="flavor">${FLAVOR[sci] ?? ""}</p>
+      <footer><span class="count">${d.risks} of 5 high-risk traits · ${st.name}</span><span>Photo: ${p?.href ? `<a href="${p.href}">${p.credit}</a>` : p?.credit ?? "—"}</span></footer>
+    </div>`;
+  return el;
+}
+
+// ---------- 1 · a fanned hand ----------
+const HAND = ["Passer domesticus", "Apteryx mantelli", "Balaeniceps rex", "Fratercula arctica", "Pithecophaga jefferyi"];
+const hand = document.getElementById("hand");
+const cards = await Promise.all(HAND.map((sci) => card(sci, { mini: true })));
+const fan = () => {
+  const small = innerWidth < 560;
+  const spread = small ? Math.min(52, (hand.clientWidth - 215) / 4) : 132; // phones: the whole fan fits on screen
+  cards.forEach((c, i) => {
+    const k = i - (cards.length - 1) / 2;
+    c.style.transform = `translateX(calc(-50% + ${k * spread}px)) translateY(${Math.abs(k) * (small ? 9 : 14)}px) rotate(${k * (small ? 6 : 7)}deg)`;
+    c.style.zIndex = i === 2 ? 5 : 4 - Math.abs(k);
+    c.onmouseenter = () => { c.style.transform += " translateY(-26px)"; };
+    c.onmouseleave = fan;
+  });
+};
+cards.forEach((c) => hand.append(c));
+fan();
+addEventListener("resize", fan);
+
+// ---------- 2 · the bird's card ----------
+document.getElementById("hero-card").append(await card("Balaeniceps rex"));
+
+// ---------- 3 · the step and its board ----------
+document.getElementById("trait-list").innerHTML = TRAITS.map((t) => `<li><span class="ico">${ICON[t.key]}</span>${t.name}: ${t.text.toLowerCase().replace(/\.$/, "")}</li>`).join("");
+document.getElementById("s0").textContent = pct(rateBy[0].rate);
+document.getElementById("s4").textContent = pct(rateBy[4].rate);
+document.getElementById("sx").textContent = Math.round(rateBy[4].rate / rateBy[0].rate);
+// Each column is a card standing on the board; red fills it to the share threatened.
+// The viewBox follows the board's real width, so text stays readable on phones.
+const board = d3.select("#board");
+const all = d3.mean(rows, (d) => d.threatened);
+function drawBoard() {
+board.selectAll("*").remove();
+const W = Math.max(300, Math.round(board.node().parentNode.clientWidth - 44));
+const narrow = W < 480;
+const H = narrow ? 360 : 400;
+board.attr("viewBox", [0, 0, W, H]);
+const top = 54, bottom = H - (narrow ? 66 : 70), cw = Math.min(92, (W - 6 * (narrow ? 10 : 24)) / 5), gap = (W - 5 * cw) / 6;
+const y = d3.scaleLinear([0, 0.5], [bottom, top]);
+rateBy.forEach((c, i) => {
+  const x = gap + i * (cw + gap);
+  const g = board.append("g");
+  g.append("rect").attr("x", x + 3).attr("y", top + 5).attr("width", cw).attr("height", bottom - top).attr("rx", 10).attr("fill", "rgba(0,0,0,.25)");
+  g.append("rect").attr("x", x).attr("y", top).attr("width", cw).attr("height", bottom - top).attr("rx", 10).attr("fill", "#fbf6ea").attr("stroke", "#c19a3a").attr("stroke-width", 2.5);
+  const clip = `c${i}`;
+  board.append("clipPath").attr("id", clip).append("rect").attr("x", x).attr("y", top).attr("width", cw).attr("height", bottom - top).attr("rx", 10);
+  g.append("rect").attr("clip-path", `url(#${clip})`).attr("x", x).attr("width", cw).attr("y", y(c.rate)).attr("height", bottom - y(c.rate)).attr("fill", "#b8402c");
+  g.append("text").attr("x", x + cw / 2).attr("y", top - 14).attr("text-anchor", "middle").attr("font-size", i === 4 ? 26 : 20).attr("font-weight", 800).text(pct(c.rate));
+  g.append("text").attr("x", x + cw / 2).attr("y", bottom + 24).attr("text-anchor", "middle").attr("font-size", 16).attr("font-weight", 800).text(i === 4 ? "4 or 5" : i);
+  g.append("text").attr("x", x + cw / 2).attr("y", bottom + 42).attr("text-anchor", "middle").attr("font-size", narrow ? 10.5 : 12).attr("opacity", .75).text(narrow ? num(c.n) : `${num(c.n)} species`);
+});
+board.append("line").attr("x1", 4).attr("x2", W - 4).attr("y1", y(all)).attr("y2", y(all)).attr("stroke", "#e5c776").attr("stroke-width", 1.5).attr("stroke-dasharray", "5 5");
+// The "all birds" label sits on a dark tab, so it stays legible where it crosses a column.
+const avg = board.append("g").attr("transform", `translate(${W - 4},${y(all)})`);
+avg.append("rect").attr("x", -96).attr("y", -11).attr("width", 96).attr("height", 22).attr("rx", 11).attr("fill", "#263f33").attr("stroke", "#e5c776");
+avg.append("text").attr("x", -48).attr("y", 4.5).attr("text-anchor", "middle").attr("font-size", 12).attr("font-weight", 700).attr("fill", "#e5c776").text(`All birds: ${pct(all)}`);
+board.append("text").attr("x", W / 2).attr("y", H - 8).attr("text-anchor", "middle").attr("font-size", 13).attr("font-weight", 700).text(narrow ? "Number of high-risk traits (species below)" : "Number of high-risk traits");
+}
+drawBoard();
+addEventListener("resize", drawBoard);
+
+// ---------- 4 · pieces ----------
+document.getElementById("tokens").innerHTML = Object.entries(STATUS).map(([k, s]) =>
+  `<span class="token"><i style="--s:${s.color}" class="${s.dark ? "dark" : ""}">${k}</i>${s.name}</span>`).join("");
+document.getElementById("types").innerHTML = ["Wetland", "Sea", "Forest", "Grassland", "Coastal", "Artificial"].map((h) =>
+  `<span class="type" style="--type:${typeVar(h)}">${ICON[h]}${typeName(h)}</span>`).join("");
+</script>
+</body>
+</html>

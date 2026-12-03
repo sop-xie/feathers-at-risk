@@ -46,6 +46,8 @@ slim = pd.DataFrame({
     "lat_max": d["Max.Latitude"].round(1),
     "range_km2": d["Range.Size"].round(-1),
     "beak": d["Beak.Length_Culmen"].round(1),
+    # Diet & habitat specialization index (max 2), for the story's stacked-risk scene.
+    "esi": pd.to_numeric(d["ESI"], errors="coerce").round(3),
 })
 
 slim.to_csv(OUT, index=False)

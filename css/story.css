@@ -1,0 +1,257 @@
+/* Scrollytelling sections (story.js). Tokens come from style.css. */
+
+/* The title page fills the screen. Its top margin cancels main's top padding. */
+.title-page {
+  display: flex; align-items: center; justify-content: center; gap: clamp(32px, 6vw, 100px); position: relative;
+  min-height: 100vh; min-height: 100svh; margin-top: -40px; padding: 72px 24px;
+}
+.title-text { max-width: 640px; }
+.title-page h1 { margin: 0 0 .22em; font-size: clamp(44px, 6.4vw, 110px); line-height: .95; letter-spacing: -.035em; text-wrap: balance; }
+.title-page .dek { margin: 0; font-size: clamp(21px, 2.3vw, 36px); line-height: 1.3; text-wrap: balance; }
+/* the menu: an arrow marks the first choice, or the one you point at */
+.menu { margin: 36px 0 0; padding: 0; list-style: none; font-family: var(--sans); font-size: 17px; font-weight: 600; line-height: 2.2; }
+.menu a { color: var(--ink); text-decoration: none; }
+.menu a::before { content: "▶ "; visibility: hidden; }
+.menu li:first-child a::before, .menu a:hover::before, .menu a:focus-visible::before { visibility: visible; }
+.menu:hover li:first-child a:not(:hover)::before, .menu:focus-within li:first-child a:not(:focus-visible)::before { visibility: hidden; }
+.menu a:hover, .menu a:focus-visible, .menu li:first-child a { color: var(--cr); }
+.menu:hover li:first-child a:not(:hover) { color: var(--ink); }
+/* The shoebill's picture. While you scroll to the next page, story.js moves the canvas
+   (not its box) to where the bird sits in the chart. */
+.title-art { position: relative; flex: none; width: min(36vw, 60vh, 460px); aspect-ratio: 1; }
+.title-art canvas { position: absolute; top: 0; left: 0; z-index: 10; width: 100%; height: 100%; transform-origin: 0 0; image-rendering: pixelated; }
+.story.flying .bubble { visibility: hidden; }
+@media (max-width: 860px) {
+  .title-page { flex-direction: column; gap: 28px; padding-top: 48px; }
+  .title-art { width: min(64vw, 34vh); }
+}
+.cue { position: absolute; bottom: 28px; margin: 0; font-family: var(--sans); font-size: 15px; font-weight: 600; }
+.cue span { display: inline-block; margin-left: 4px; animation: nudge 1.8s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(5px); } }
+
+/* Text scrolls on the left; the chart stays pinned on the right. */
+.story {
+  display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 48px;
+  max-width: 1240px; margin: 0 auto;
+}
+.story-stage {
+  grid-area: 1 / 2; align-self: start; position: sticky; top: 0;
+  height: 100vh; height: 100svh; font-family: var(--sans); background: var(--paper);
+}
+.story-stage canvas, .story-stage svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.story-stage svg { pointer-events: none; overflow: visible; }
+.story-steps { grid-area: 1 / 1; }
+
+.step { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100svh; padding: 24px 0; }
+.story.ready .step { transition: opacity .4s; }
+.story.ready .step:not(.active) { opacity: .3; }
+.step h2 { margin: 0 0 12px; font-size: clamp(25px, 2.5vw, 32px); font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
+.step p { margin: 0 0 14px; font-size: 18px; line-height: 1.5; color: var(--ink-2); }
+.step p:last-child { margin-bottom: 0; }
+.step b { color: var(--ink); }
+.step .how, .step .credit { font-family: var(--sans); font-size: 13.5px; line-height: 1.45; color: #5f5f5f; }
+.step .credit { font-size: 12px; }
+.step .how a, .step .credit a { color: inherit; text-underline-offset: 2px; }
+.step ul { margin: 0 0 14px; padding-left: 20px; font-size: 17px; line-height: 1.5; color: var(--ink-2); }
+.step .but { color: var(--cr); }
+/* <mark>: a highlighter stroke that sweeps across, left to right, once its step is active */
+.step mark {
+  padding: 0 .1em; color: inherit; background: linear-gradient(rgba(255, 210, 90, .55), rgba(255, 210, 90, .55)) no-repeat 0 88% / 100% 62%;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.story.ready .step mark { background-size: 0% 62%; transition: background-size .9s cubic-bezier(.65, 0, .35, 1); }
+.story.ready .step.active mark { background-size: 100% 62%; transition-delay: .45s; }
+
+/* the bird's page: just its name and photo */
+.hero-step { position: relative; z-index: 1; }
+.hero-step .lead { margin: 0 0 6px; font-size: clamp(22px, 2.1vw, 30px); line-height: 1.2; }
+.hero-step .bird-name { width: max-content; margin: 0 0 0 -.04em; font-size: clamp(68px, 8.2vw, 122px); line-height: .92; letter-spacing: -.035em; }
+/* the bird's stat box */
+.statline { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; max-width: 26em; margin: 28px 0 0; padding: 16px 20px; font-family: var(--sans); font-size: 17px; background: #f4f1ea; }
+.statline div { display: contents; }
+.statline dt { align-self: center; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.statline dd { margin: 0; color: var(--ink); }
+.blocks { display: inline-flex; gap: 3px; vertical-align: -3px; }
+.blocks i { width: 11px; height: 16px; box-shadow: inset 0 0 0 2px var(--ink); }
+.blocks i.f { background: var(--en); }
+
+/* The facts that fill the opening photo. Sizes are relative to the bubble (cqw). */
+.bubble { position: absolute; border-radius: 50%; container-type: size; visibility: hidden; transition: visibility 0s .2s; }
+.bubble.on { visibility: visible; transition: none; }
+.bubble:focus { outline: none; }
+.bubble:focus-visible { outline: 3px solid var(--ink); outline-offset: 10px; }
+.facts {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0 11cqw; border-radius: 50%; background: rgba(255, 238, 219, .91); color: var(--ink); text-align: center;
+  font-size: clamp(12.5px, 3.3cqw, 27px); line-height: 1.4; opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.facts p { margin: 0 0 1.1em; }
+.facts .latin { font-family: var(--serif); font-size: 1.15em; font-style: italic; }
+.facts .about { max-width: 24em; }
+.facts .left b { display: block; font-family: var(--serif); font-size: 3.4em; line-height: 1.1; letter-spacing: -.02em; }
+.facts dl { display: flex; justify-content: center; gap: 1.8em; margin: 0 0 1.4em; line-height: 1.3; }
+.facts dt { font-size: .8em; color: #5a5148; }
+.facts dd { margin: 0; font-weight: 700; }
+.facts dl div:not(:last-child) { white-space: nowrap; }
+.facts .credit { margin: 0; font-size: max(11px, .6em); color: #5a5148; }
+.facts a { color: inherit; text-underline-offset: 2px; }
+.bubble.on.open .facts, .bubble.on:focus-visible .facts, .bubble.on:has(:focus-visible) .facts { opacity: 1; pointer-events: auto; transition-duration: .4s; }
+@container (max-width: 420px) { /* phones: less room, so the credits stay in the data note */
+  .facts .credit, .facts .latin { display: none; }
+  .facts p { margin-bottom: .8em; }
+  .facts .left b { font-size: 2.2em; }
+  .facts dl { gap: 1em; margin: 0; }
+  .facts dl div:last-child { max-width: 8em; }
+}
+@container (max-width: 300px) {
+  .facts { padding: 0 13cqw; font-size: 11.5px; }
+  .facts .left b { font-size: 2em; }
+  .facts dl { gap: .8em; }
+}
+@media (hover: hover) {
+  .bubble.on:hover .facts { opacity: 1; pointer-events: auto; transition-duration: .4s; }
+}
+
+/* A chapter break inside the story, styled like the title page. It spans the whole story
+   (container units come from .story) and sits on top of the pinned chart, so it slides over
+   the dots like a curtain. */
+.story { container-type: inline-size; }
+.step.chapter {
+  position: relative; z-index: 4; width: 100cqw; align-items: center; justify-content: center;
+  min-height: 100vh; min-height: 100svh; padding: 72px 0; background: var(--paper); text-align: center;
+}
+.story.ready .step.chapter:not(.active) { opacity: 1; }
+.step.chapter h2 { margin: 0; font-size: clamp(52px, 8.5vw, 150px); line-height: .95; letter-spacing: -.035em; text-wrap: balance; }
+.step.chapter .skip { margin: 28px 0 0; font-family: var(--sans); font-size: clamp(16px, 1.5vw, 20px); font-weight: 500; color: var(--ink-2); }
+.step.chapter .skip a { color: var(--ink); font-weight: 600; text-underline-offset: 4px; }
+.step.chapter .skip a:hover { color: var(--cr); }
+.step.chapter .cue { margin: 0; font-size: 15px; color: var(--ink); }
+
+/* The big question also spans the whole story, but it's see-through: behind it, the chart
+   grows, moves to the middle and fades (.story.backdrop; story.js sets --dx, --dy, --k).
+   Then the text rises into view. */
+main { overflow-x: clip; } /* the enlarged chart can be wider than the screen */
+.story-stage { transform-origin: 50% 50%; transition: transform 1s cubic-bezier(.65, 0, .35, 1), opacity 1s; }
+.story.backdrop .story-stage { transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(var(--k, 1.3)); opacity: .14; }
+.step.big-question {
+  position: relative; z-index: 4; width: 100cqw; align-items: center; justify-content: center;
+  min-height: 100vh; min-height: 100svh; padding: 72px 24px; text-align: center;
+}
+.story.ready .step.big-question:not(.active) { opacity: 1; }
+.step.big-question h2 { max-width: 13em; margin: 0 0 28px; font-size: clamp(40px, 5.4vw, 84px); line-height: 1.02; letter-spacing: -.03em; text-wrap: balance; }
+.step.big-question p { max-width: 32em; font-size: clamp(18px, 1.55vw, 22px); color: var(--ink); text-wrap: pretty; }
+.story.ready .step.big-question > * { opacity: 0; transform: translateY(18px); transition: opacity .5s, transform .5s; }
+.story.ready .step.big-question.active > * { opacity: 1; transform: none; transition-duration: .7s; }
+.story.ready .step.big-question.active > :nth-child(1) { transition-delay: .5s; }
+.story.ready .step.big-question.active > :nth-child(2) { transition-delay: .8s; }
+.story.ready .step.big-question.active > :nth-child(3) { transition-delay: 1.05s; }
+
+/* a question under the step's box that opens to explain the chart */
+.step .aside { margin-top: 14px; font-family: var(--sans); font-size: 17px; color: var(--ink); }
+.step .aside summary { cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.step .aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.45; }
+
+/* the color key, in a small box above a step's text (story.js: KEY_OF) */
+.step .key {
+  display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 14px; padding: 10px 14px;
+  font-family: var(--sans); font-size: 15px; line-height: 1.35; color: var(--ink-2);
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 8px;
+}
+.step .key .item { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.step .key .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+
+/* the status key: a plain list, its swatches stacked into one scale, safest on top */
+.step .key.status { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.step .key.status .item { padding-block: 2px; }
+.step .key.status .dot { align-self: stretch; height: auto; margin-block: -2px; border-radius: 0; box-shadow: none; }
+@media (max-width: 860px), (max-height: 800px) { /* phones and short screens: a row, to leave room for the text */
+  .step .key.status { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; }
+  .step .key.status .item { padding: 0; }
+  .step .key.status .dot { align-self: center; height: 12px; margin: 0; }
+}
+
+/* labels drawn over the dots */
+.story-stage svg text {
+  font-size: 16px; fill: var(--ink-2);
+  paint-order: stroke; stroke: rgba(255, 255, 255, .95); stroke-width: 4px; stroke-linejoin: round;
+}
+.story-stage svg .b { font-weight: 700; fill: var(--ink); }
+.story-stage svg .big { font-size: 26px; }
+.story-stage svg .big.tight { font-size: 18px; }
+.story-stage svg .small { font-size: 14.5px; }
+.story-stage svg .note { font-size: 19px; fill: var(--ink); }
+.story-stage svg .note.tight { font-size: 14px; }
+.story-stage svg .muted { fill: var(--muted); font-weight: 400; }
+.story-stage svg .rate { font-size: 21px; }
+.story-stage svg .rate.main { font-size: 30px; }
+.story-stage svg .rate.tight { font-size: 14px; }
+.story-stage svg .rate.main.tight { font-size: 19px; }
+.story-stage svg line, .story-stage svg .bracket, .story-stage svg .spot { fill: none; stroke: var(--ink); stroke-width: 1.25; }
+.story-stage svg .axis { stroke: #a9a69d; stroke-width: 1; }
+.story-stage svg .share { stroke-width: 2; }
+.story-stage svg .tick { stroke: #a9a69d; stroke-width: 1; }
+.story-stage svg .track { fill: none; stroke: #a9a69d; stroke-width: 1; }
+.story-stage svg .arrow { fill: none; stroke: #8a877f; stroke-width: 1.5; }
+.story-stage svg .weight { font-size: 20px; }
+.story-stage svg .verdict { font-size: 20px; font-style: italic; fill: var(--ink-2); }
+/* The verdicts glow light red twice, together, once the squares have landed */
+.story-stage svg .verdict.glow { animation: verdict-glow 1.8s ease-in-out 1.5s both; }
+@keyframes verdict-glow {
+  0%, 50%, 100% { filter: drop-shadow(0 0 0 rgba(255, 110, 95, 0)); }
+  25%, 75% { filter: drop-shadow(0 0 5px rgba(255, 110, 95, .95)) drop-shadow(0 0 12px rgba(255, 110, 95, .8)); }
+}
+.step h2 .look { color: var(--cr); }
+.story-stage svg .average { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 4 4; }
+
+/* The takeaway fills one screen, like a story step. */
+.takeaway { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100svh; margin-top: 0; }
+.takeaway h2 { margin-top: 0; }
+.takeaway mark {
+  padding: 0 .12em; border-radius: 3px; color: inherit;
+  background: linear-gradient(rgba(96, 160, 214, .22), rgba(96, 160, 214, .22)) no-repeat 0 0 / 100% 100%;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+/* story.js adds .ready, then .in-view while the takeaway is on screen: the highlights
+   sweep in one after the other, and reset when it leaves. */
+.takeaway.ready mark { background-size: 0% 100%; transition: background-size .9s cubic-bezier(.65, 0, .35, 1); }
+.takeaway.ready.in-view mark { background-size: 100% 100%; transition-delay: .4s; }
+.takeaway.ready.in-view mark:nth-of-type(2) { transition-delay: 1.3s; }
+
+/* The atlas lead-in, after the story */
+.lead-in { max-width: 1180px; margin: 0 auto; } /* lines up with the atlas below it */
+.lead-in .dek { max-width: 36em; margin-bottom: 8px; }
+.lead-in h2 { margin: 0 0 14px; font-size: clamp(28px, 4vw, 38px); font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+
+/* One scroll, one page. Snapping handles touch; pager.js handles trackpads, mice and keys.
+   .explore is taller than the screen, so you can scroll freely inside it.
+   --pin is the height of the pinned chart on small screens. Steps stop below it;
+   everything outside the story ignores it. */
+:root { --pin: 0px; }
+html { scroll-snap-type: y mandatory; scroll-padding-top: var(--pin); }
+html.gliding { scroll-snap-type: none; } /* while a link glides to the atlas (pager.js) */
+.title-page, .step, .takeaway, .explore { scroll-snap-align: start; scroll-snap-stop: always; }
+.title-page, .step.big-question, .step.chapter, .takeaway, .atlas { scroll-margin-top: calc(0px - var(--pin)); }
+.explore, .lead-in { scroll-margin-top: calc(24px - var(--pin)); }
+/* .explore reaches the very end of the page (past main's padding), and its last pixel is
+   a stop too. Otherwise some browsers jump back to the top of .explore at the bottom. */
+.explore { position: relative; display: flow-root; margin-top: 72px; margin-bottom: -64px; padding-bottom: 64px; }
+.explore::after { content: ""; position: absolute; bottom: 0; width: 1px; height: 1px; scroll-snap-align: end; }
+
+/* Small screens: the chart is pinned on top and the text scrolls underneath it. */
+@media (max-width: 860px) {
+  :root { --pin: 56vh; }
+  @supports (height: 1svh) { :root { --pin: 56svh; } }
+  .story { display: block; }
+  .story-stage { z-index: 3; height: var(--pin); border-bottom: 1px solid var(--rule); }
+  .step { justify-content: flex-start; min-height: 85vh; min-height: 85svh; padding: 20px 0 32px; }
+  .step p { font-size: 17px; }
+  .hero-step { padding-top: 36px; }
+  .step.chapter + .step { margin-top: var(--pin); } /* so the chapter page is gone before the next chart shows */
+  .story-stage svg text { font-size: 14px; }
+  .story-stage svg .small { font-size: 14.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story.ready .step, .story.ready .step.big-question > *, .story.ready .step mark, .takeaway.ready mark, .story-stage, .facts { transition: none !important; }
+  .cue span, .story-stage svg .verdict.glow { animation: none; }
+}

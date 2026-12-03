@@ -1,0 +1,235 @@
+/* Pixel theme: an olive handheld screen.
+   Loaded after style.css, profile.css and story.css, and only overrides them. Delete its
+   <link> in index.html to go back to the plain look. The scripts read the colors and the
+   dot shape below (see "Canvas and chart colors" in style.css). */
+
+:root {
+  /* the screen */
+  --paper: #c9d79a;    /* the olive LCD */
+  --paper-2: #b7c886;  /* a shade darker: panels, open circles */
+  --hi: #e5edc4;       /* the lightest shade: boxes, tooltips */
+  --mid: #7d9a4b;
+  --ink: #10230f;
+  --ink-2: #2f4a26;
+  --muted: #4b6638;
+  --rule: #9fb070;
+
+  /* Red List status: safe species blend into the screen, threatened ones pop */
+  --lc: #56763a;  /* darker than the screen, so the safe dots still show */
+  --nt: #a8a76a;
+  --vu: #e08a2c;
+  --en: #c8432b;
+  --cr: #7a1730;
+  --ex: #4a4a3a;
+
+  /* canvas and chart colors (story.js, atlas.js) */
+  --dot-neutral: #4b6638;
+  --mono-threat: #c8432b;
+  --mono-other: #e5edc4;
+  --well: #b7c886; --well-line: #9fb070;
+  --camp-fill: #b7c886; --camp-line: #9fb070;
+  --shade-low: #3c5c34;
+  --shade-empty: #9fb070;
+  --ex-light: #6b6b55;
+  --dot-shape: square;
+  --faded: .6;  /* the safe dots stay visible on the green screen */
+  --hero-pixels: 160;  /* the shoebill: 160 pixels across */
+  --hero-levels: 6;    /* in its own colors, 6 levels per channel */
+  --hero-align: right; /* on the bird's page: smaller, on the right, beside its stat box */
+  --hero-scale: .33;
+
+  /* type: a blocky arcade font for headings and labels, a terminal font for reading */
+  --pixel: "Press Start 2P", "Courier New", monospace;
+  --sans: "VT323", "Courier New", monospace;
+  --serif: "VT323", "Courier New", monospace;
+  --hl: rgba(224, 138, 44, .5); /* highlighter */
+}
+
+/* VT323 is small for its size; this scales every bit of it up to read like 1.3x. */
+html { font-size-adjust: .52; }
+body {
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(0deg, rgba(16, 35, 15, .035) 0 2px, transparent 2px 4px); /* faint scanlines */
+}
+::selection { background: var(--ink); color: var(--hi); }
+a { color: var(--ink); }
+
+/* a box with stepped pixel corners */
+.px-box, .step .note, .step .key, .tooltip, .search-list, .pf-dialog, .statline {
+  background: var(--hi);
+  border: 4px solid var(--ink);
+  box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 #f3f7e2;
+  border-radius: 0;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 4px 4px);
+}
+
+/* ---------- headings: the arcade font, sized by hand (it's twice as wide) ---------- */
+.title-page h1, .hero-step .bird-name, .step h2, .lead-in h2, .takeaway h2, .body h2, .kicker,
+.step.chapter h2, .step.big-question h2, .pf-name, .cue, .legend .key-title,
+.legend .group-label, .cmp-title, .pf-k, .search-tag, .reset, .pills-label {
+  font-family: var(--pixel); font-size-adjust: none; font-weight: 400; letter-spacing: 0;
+}
+.title-page h1 { font-size: clamp(28px, 4.2vw, 62px); line-height: 1.25; text-shadow: .08em .08em 0 var(--mid); }
+.title-page .dek { font-size: clamp(24px, 2.5vw, 36px); color: var(--ink-2); }
+.title-page .menu { font-family: var(--pixel); font-size-adjust: none; font-size: clamp(11px, 1.1vw, 15px); font-weight: 400; line-height: 2.6; }
+.title-art { padding: 14px; background: var(--hi); border: 4px solid var(--ink); box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 #f3f7e2; }
+.title-art canvas { top: 14px; left: 14px; width: calc(100% - 28px); height: calc(100% - 28px); }
+/* While the picture is away, its box fades (only the box: the picture is inside it). */
+.title-art { transition: background-color .3s, border-color .3s, box-shadow .3s; }
+.title-art.empty { background-color: transparent; border-color: transparent; box-shadow: none; }
+.bubble, .facts { border-radius: 0 !important; } /* the shoebill is a square in this theme */
+.cue { font-size: 12px; }
+.hero-step .lead { font-size: clamp(24px, 2.2vw, 30px); color: var(--ink-2); }
+.hero-step { width: min(600px, 50cqw); } /* wider than the text column: the picture sits to the right */
+.hero-step .bird-name { font-size: clamp(32px, 4.5vw, 64px); line-height: 1.15; text-shadow: .08em .08em 0 var(--mid); }
+.step h2 { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.5; margin-bottom: 14px; }
+.step.chapter h2 { font-size: clamp(28px, 5vw, 76px); line-height: 1.2; text-shadow: .08em .08em 0 var(--mid); }
+.step.chapter .skip { font-family: var(--sans); font-size: clamp(20px, 1.8vw, 26px); }
+.step.big-question h2 { font-size: clamp(20px, 2.8vw, 40px); line-height: 1.35; max-width: 18em; text-shadow: .08em .08em 0 var(--mid); }
+.step.big-question p { font-size: clamp(20px, 1.7vw, 25px); }
+.lead-in h2 { font-size: clamp(18px, 2vw, 26px); line-height: 1.4; }
+.takeaway h2, .body h2 { font-size: clamp(14px, 1.3vw, 18px); line-height: 1.5; }
+.kicker { font-size: 11px; color: var(--cr); }
+.but { color: var(--cr) !important; }
+
+/* the shoebill's stat box */
+.statline { max-width: 460px; padding: 16px 20px; font-size: 25px; }
+.statline dt { font-family: var(--pixel); font-size-adjust: none; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.blocks i { width: 13px; height: 18px; background: var(--hi); }
+.blocks i.f { background: var(--en); }
+@media (max-width: 860px) { .hero-step { width: auto; } .statline { font-size: 21px; margin-top: 18px; } }
+
+/* ---------- story steps: text in a dialogue box ---------- */
+.step .note { padding: 18px 20px 16px; }
+.step p, .step ul { color: var(--ink); font-size: 21px; line-height: 1.32; }
+.step .how, .step .credit { color: var(--ink-2); font-size: 16.5px; }
+.step .key { padding: 10px 16px; font-size: 20px; line-height: 1.25; gap: 2px 18px; color: var(--ink); }
+/* the status key above the text is a plain list, no box (the two-color key keeps its box) */
+.step .key.status { background: none; border: 0; box-shadow: none; clip-path: none; padding: 0 2px; line-height: 1.1; }
+.step .key .dot { width: 15px; height: 15px; border-radius: 0; box-shadow: none; border: 2px solid var(--ink); }
+.step mark, .takeaway mark { --hl-color: var(--hl); }
+.step mark { background-image: linear-gradient(var(--hl), var(--hl)); }
+.takeaway mark { background-image: linear-gradient(var(--hl), var(--hl)); border-radius: 0; }
+
+/* the shoebill's facts, over its pixel-art photo */
+.facts { background: rgba(229, 237, 196, .93); color: var(--ink); }
+.facts dt, .facts .credit { color: var(--ink-2); }
+.facts .left b { font-family: var(--pixel); font-size-adjust: none; font-size: 1.9em; line-height: 1.4; }
+
+/* chart labels on the story stage */
+.story-stage { background: var(--paper); }
+.story-stage svg text { font-size-adjust: none; font-size: 23px; fill: var(--ink-2); stroke: var(--paper); }
+.story-stage svg .b { fill: var(--ink); font-weight: 400; }
+.story-stage svg .small { font-size: 20px; }
+.story-stage svg .muted { fill: var(--muted); }
+.story-stage svg .big { font-family: var(--pixel); font-size: 18px; }
+.story-stage svg .big.tight { font-size: 12px; }
+.story-stage svg .rate { font-family: var(--pixel); font-size: 16px; }
+.story-stage svg .rate.main { font-size: 25px; }
+.story-stage svg .rate.tight { font-size: 11px; }
+.story-stage svg .rate.main.tight { font-size: 15px; }
+.story-stage svg .note { font-size: 27px; fill: var(--ink); }
+.story-stage svg .note.tight { font-size: 20px; }
+.story-stage svg line, .story-stage svg .bracket, .story-stage svg .spot { stroke: var(--ink); stroke-width: 2; }
+.story-stage svg .axis { stroke: var(--ink-2); }
+.story-stage svg .tick { stroke: var(--ink-2); stroke-width: 2; }
+.story-stage svg .track { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-opacity: .45; }
+.story-stage svg .arrow { fill: none; stroke: var(--mid); stroke-width: 3; }
+.story-stage svg .weight { font-size: 27px; }
+.story-stage svg .verdict { font-size: 30px; font-style: normal; fill: var(--cr); }
+.step h2 .look { color: var(--cr); font-style: normal; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.story-stage svg .average { stroke: var(--ink); }
+.legend .dot, .status .dot, .search-list .dot, .pf-status .big { border-radius: 0 !important; }
+.legend .dot.nt { box-shadow: none; }
+.story-stage .tooltip { font-size: 19px; }
+.story-stage .tooltip .t-name { font-size: 23px; }
+@media (max-width: 860px) {
+  .story-stage { border-bottom: 4px solid var(--ink); }
+  .story-stage svg text { font-size: 17px; }
+  .story-stage svg .small { font-size: 14px; } /* phones: about 70px per column */
+  .step p, .step ul { font-size: 19px; }
+  .step .key { font-size: 18px; }
+}
+
+/* ---------- atlas ---------- */
+.dek { color: var(--ink-2); }
+.readout, .legend, .compare, .source { color: var(--ink-2); }
+.legend .key-title { font-size: 10px; line-height: 1.6; color: var(--ink); }
+.legend .group-label { font-size: 8px; }
+.legend .group { border-color: var(--ink) !important; }
+.legend .ramp { border-radius: 0; box-shadow: 0 0 0 2px var(--ink); image-rendering: pixelated; }
+.atlas-body .legend { border-top: 3px dashed var(--rule); }
+.cmp-title { font-size: 9px; line-height: 1.6; }
+.cmp-track { background: var(--paper-2); }
+.cmp-fill { background: var(--mid); border-radius: 0; }
+.pills-label { font-size: 9px; }
+.pills button, .reset, .search input, .crumbs {
+  font-family: var(--sans); color: var(--ink); background: var(--hi);
+  border: 3px solid var(--ink); border-radius: 0; box-shadow: 3px 3px 0 var(--ink-2);
+}
+.pills button { font-size: 17px; padding: 4px 12px; }
+.pills button:hover, .reset:hover, .search input:hover { background: #f3f7e2; }
+.pills button[aria-pressed="true"] { background: var(--ink); color: var(--hi); border-color: var(--ink); }
+.reset { font-size: 10px; padding: 7px 10px; }
+.search input { font-size: 18px; padding-block: 6px; }
+.search input:focus { box-shadow: 3px 3px 0 var(--ink-2), 0 0 0 3px var(--mid); }
+.search-list { padding: 6px; }
+.search-list li[aria-selected="true"] { background: var(--ink); color: var(--hi); }
+.search-list li[aria-selected="true"] b, .search-list li[aria-selected="true"] small { color: var(--hi); }
+.search-tag { font-size: 7px; background: var(--paper-2); border-radius: 0; }
+.crumbs { font-size: 17px; padding: 3px 10px; }
+.crumbs button { color: var(--ink-2); text-decoration-color: var(--ink-2); }
+
+circle.order { fill: var(--paper-2); stroke: var(--rule); }
+circle.family { fill: var(--hi); stroke: var(--rule); }
+circle.group.solid { stroke: var(--paper); }
+circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
+.labels text, .notes text { font-size-adjust: none; stroke: var(--paper); }
+.labels .l1 { font-size: 17px; font-weight: 400; }
+.labels .l2 { font-size: 15px; }
+.notes text { font-size: 17px; }
+.notes tspan.b { font-weight: 400; fill: var(--ink); }
+#chart .mag { stroke: var(--ink); filter: none; }
+.tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }
+.tooltip .t-name { font-size: 20px; font-weight: 400; color: var(--ink); }
+.tooltip .t-latin { color: var(--muted); }
+.mix span { border-radius: 0 !important; }
+.species-list { border-top: 3px dashed var(--rule); font-size: 17px; }
+.link-button { font-family: var(--sans); font-size: 19px; color: var(--cr); }
+
+/* ---------- species profile ---------- */
+.profile { background: rgba(16, 35, 15, .55); }
+.pf-dialog { border-width: 4px; }
+.pf-panel, .pf-foot { background: var(--paper); }
+.pf-box { background: var(--hi); box-shadow: 0 0 0 2px var(--ink-2); }
+.pf-k { font-size: 9px; line-height: 1.6; color: var(--ink-2); }
+.pf-status { font-weight: 400; }
+.pf-status small, .pf-sci, .pf-src, .pf-facts dt { color: var(--ink-2); }
+.pf-name { font-size: clamp(20px, 3vw, 36px); line-height: 1.3; }
+.pf-close, .pf-zoom button { background: var(--hi); border: 3px solid var(--ink); border-radius: 0; color: var(--ink); }
+.pf-img img, .pf-img .none { background: var(--paper-2); image-rendering: auto; }
+.pf-land { fill: var(--paper-2); }
+.pf-borders { stroke: var(--hi); }
+
+/* ---------- pages around the story ---------- */
+.title-page, .step.chapter { background: transparent; }
+.step.chapter { background: var(--paper); }
+.body { color: var(--ink); }
+.writeup { border-bottom: 3px dashed var(--rule); }
+/* short laptop screens: a bit less text, so the longest step boxes still fit */
+@media (min-width: 861px) and (max-height: 800px) {
+  .step p, .step ul { font-size: 19px; }
+  .step .how, .step .credit { font-size: 15px; }
+  .step .key { font-size: 18px; padding-block: 8px; }
+}
+
+/* "Why are some pixels bigger?": a menu-style question under the box, opening into a small box */
+.step .aside { font-size: 22px; }
+.step .aside summary { font-weight: 400; list-style: none; text-decoration-thickness: 2px; }
+.step .aside summary::-webkit-details-marker { display: none; }
+.step .aside summary::before { content: "▶ "; color: var(--cr); }
+.step .aside[open] summary::before { content: "▼ "; }
+.step .aside p { margin-top: 10px; padding: 12px 16px; font-size: 19px; line-height: 1.32; background: var(--hi); border: 3px solid var(--ink); }
+
+.step .key.status .dot { width: 18px; border: 0; }
+@media (max-width: 860px), (max-height: 800px) { .step .key.status .dot { width: 15px; height: 15px; border: 2px solid var(--ink); } }

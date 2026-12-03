@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme draft: Pixel Field Guide</title>
+<!-- Theme mockups for review only. Not part of the site; don't commit it. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  /* Two palettes. "Handheld": an olive LCD. "Arcade": a dark screen. Status colors are
+     chosen per palette so safe species recede and threatened ones pop. */
+  .handheld {
+    --bg: #c9d79a; --bg-2: #b7c886; --ink: #10230f; --ink-2: #2f4a26; --mid: #7d9a4b; --hi: #e5edc4; --panel: #e5edc4;
+    --lc: #7d9a4b; --nt: #a8a76a; --vu: #e08a2c; --en: #c8432b; --cr: #7a1730; --accent: #c8432b;
+  }
+  /* A second palette for the interface: titles, tabs, menu, labels. Data colors stay put. */
+  .screen { --ui: var(--accent); --ui-2: var(--ink-2); --ui-shadow: var(--mid); --ui-ink: var(--bg); }
+  .v-berry   { --ui: #8e3b6b; --ui-2: #8e3b6b; --ui-shadow: #a8507f; --ui-ink: #f3e6ee; }
+  .v-navy    { --ui: #2c3e74; --ui-2: #2c3e74; --ui-shadow: #5a6fae; --ui-ink: #e6eaf6; }
+  .v-mustard { --ui: #b8860b; --ui-2: #7a5a12; --ui-shadow: #d9a521; --ui-ink: #fff6d8; }
+  .v-shell   { --ui: #2c3e74; --ui-2: #2c3e74; --ui-shadow: #5a6fae; --ui-ink: #e6eaf6; --pop: #8e3b6b;
+               box-shadow: inset 0 0 0 26px #c9c8d2, inset 0 0 0 29px #8f8ea0, inset 0 0 0 33px var(--ink); }
+  .v-shell .tag { top: 7px; left: 30px; color: #2c3e74; opacity: .9; }
+  /* berry only as a small touch: the selected menu item and the note tab */
+  .v-shell .menu li.on, .v-shell .dialog .who { color: var(--pop); }
+  .v-shell .dialog .who { background: var(--pop); color: #f3e6ee; }
+  /* lighter options */
+  .beige {
+    --bg: #ece3cc; --bg-2: #dccfb0; --ink: #2b2218; --ink-2: #5b4a35; --mid: #b29f78; --hi: #f8f2e2; --panel: #f8f2e2;
+    --lc: #9da98a; --nt: #d4bf8a; --vu: #e08a2c; --en: #c9472f; --cr: #7e2238; --accent: #c9472f;
+  }
+  .mint {
+    --bg: #dcebe1; --bg-2: #c7dccf; --ink: #17322b; --ink-2: #3b5c52; --mid: #8fb3a3; --hi: #f1f8f3; --panel: #f1f8f3;
+    --lc: #8fb3a3; --nt: #c9c48f; --vu: #ec8b3a; --en: #d24c3c; --cr: #8a2443; --accent: #d24c3c;
+  }
+  .sky {
+    --bg: #dde6ee; --bg-2: #c8d4df; --ink: #1b2735; --ink-2: #3f5468; --mid: #93a8bc; --hi: #f3f6f9; --panel: #f3f6f9;
+    --lc: #93a8bc; --nt: #cbbf94; --vu: #ea8a32; --en: #cf4a38; --cr: #852648; --accent: #cf4a38;
+  }
+  .peach {
+    --bg: #f3e3d6; --bg-2: #e6cfbd; --ink: #33201b; --ink-2: #634137; --mid: #c39f8c; --hi: #fbf3ec; --panel: #fbf3ec;
+    --lc: #a9b39a; --nt: #d8c08f; --vu: #e48530; --en: #c8432f; --cr: #7c1f38; --accent: #c8432f;
+  }
+  .arcade {
+    --bg: #15172b; --bg-2: #1d2040; --ink: #f4f1de; --ink-2: #c9c4ae; --mid: #4a4f86; --hi: #2b2f5c; --panel: #23264a;
+    --lc: #3a6b5c; --nt: #8f8a68; --vu: #f2a03d; --en: #e8553b; --cr: #c42a56; --accent: #ffcc4d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0b; color: #ddd; font-family: "VT323", monospace; }
+  .intro { max-width: 1280px; margin: 0 auto; padding: 18px 16px; font-size: 22px; color: #bbb; }
+  .screen {
+    position: relative; width: 1280px; height: 800px; margin: 0 auto 24px; overflow: hidden;
+    background: var(--bg); color: var(--ink); font-family: "VT323", monospace;
+    /* faint LCD scanlines */
+    background-image: repeating-linear-gradient(0deg, rgba(0, 0, 0, .035) 0 2px, transparent 2px 4px);
+  }
+  .px { font-family: "Press Start 2P", monospace; letter-spacing: .02em; }
+  canvas.pix { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  /* a box with stepped pixel corners */
+  .box {
+    position: relative; background: var(--panel); color: var(--ink);
+    border: 4px solid var(--ink);
+    box-shadow: inset -4px -4px 0 var(--bg-2), inset 4px 4px 0 var(--hi);
+    clip-path: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 4px 4px);
+  }
+  .tag { position: absolute; top: 14px; left: 16px; font-family: "Press Start 2P"; font-size: 10px; opacity: .55; }
+  .blink { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- 1 · title ---------- */
+  .title { display: grid; grid-template-columns: 1fr 420px; align-items: center; padding: 0 90px; gap: 40px; }
+  .title h1 { margin: 0 0 26px; font-size: 54px; line-height: 1.25; text-shadow: 5px 5px 0 var(--ui-shadow); }
+  .title .dek { margin: 0 0 44px; font-size: 34px; line-height: 1.1; color: var(--ink-2); max-width: 17em; }
+  .menu { margin: 0; padding: 0; list-style: none; font-family: "Press Start 2P"; font-size: 16px; line-height: 2.4; }
+  .menu li::before { content: "  "; white-space: pre; }
+  .menu li.on::before { content: "▶ "; }
+  .menu li.on { color: var(--ui); }
+  .title .cue { position: absolute; bottom: 44px; left: 0; right: 0; text-align: center; font-family: "Press Start 2P"; font-size: 13px; color: var(--ui-2); }
+  .sprite-frame { padding: 18px; }
+
+  /* ---------- 2 · the bird ---------- */
+  .bird { display: grid; grid-template-columns: 1fr 520px; align-items: center; padding: 0 80px; gap: 30px; }
+  .bird .lead { font-size: 36px; margin: 0 0 14px; color: var(--ink-2); }
+  .bird h2 { margin: 0 0 30px; font-size: 64px; line-height: 1.15; text-shadow: 5px 5px 0 var(--ui-shadow); }
+  .statline { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: 28px; max-width: 460px; padding: 18px 22px; }
+  .statline dt { font-family: "Press Start 2P"; font-size: 12px; align-self: center; color: var(--ui-2); }
+  .statline dd { margin: 0; }
+  .blocks { display: inline-flex; gap: 3px; vertical-align: middle; }
+  .blocks i { width: 14px; height: 18px; background: var(--hi); box-shadow: inset 0 0 0 2px var(--ink); }
+  .blocks i.f { background: var(--accent); }
+  .bird .hint { text-align: center; font-family: "Press Start 2P"; font-size: 11px; margin-top: 10px; color: var(--ui); }
+
+  /* ---------- 3/4 · a story step ---------- */
+  .step { display: grid; grid-template-rows: 1fr auto; padding: 56px 60px 30px; gap: 14px; }
+  .chartwrap { position: relative; display: flex; justify-content: center; align-items: flex-end; }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+  .labels span { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  .labels .pct { font-family: "Press Start 2P"; font-size: 15px; }
+  .labels .name { font-size: 22px; color: var(--ink-2); line-height: 1; }
+  .dialog { padding: 20px 26px 22px; font-size: 30px; line-height: 1.15; }
+  .dialog .who { display: inline-block; margin: 0 0 10px; padding: 7px 10px 5px; font-family: "Press Start 2P"; font-size: 11px; background: var(--ui); color: var(--ui-ink); }
+  .dialog, .statline, .sprite-frame { border-color: var(--ui); }
+  .dialog .more { color: var(--ui); }
+  .labels .pct { color: var(--ui-2); }
+  .dialog b { color: var(--accent); font-weight: 400; }
+  .dialog .more { position: absolute; right: 20px; bottom: 12px; font-size: 22px; }
+  .legend { display: flex; gap: 22px; justify-content: center; font-size: 22px; }
+  .legend i { display: inline-block; width: 14px; height: 14px; margin-right: 7px; vertical-align: -1px; background: var(--s); box-shadow: 0 0 0 2px var(--ink); }
+
+  /* ---------- 5 · cards ---------- */
+  .cards { display: flex; justify-content: center; align-items: center; gap: 70px; margin-bottom: 26px; }
+  .card { width: 360px; padding: 14px 16px 16px; }
+  .card .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .card h3 { margin: 0; font-family: "Press Start 2P"; font-size: 15px; line-height: 1.3; }
+  .card .no { font-family: "Press Start 2P"; font-size: 9px; color: var(--ink-2); }
+  .card .latin { font-size: 21px; color: var(--ink-2); margin-bottom: 10px; }
+  .card .art { display: grid; place-items: center; padding: 8px; background: var(--bg); box-shadow: inset 0 0 0 4px var(--ink); }
+  .card .rows { margin-top: 12px; font-size: 23px; line-height: 1.1; }
+  .card .row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-bottom: 2px dashed var(--bg-2); }
+  .card .row b { font-family: "Press Start 2P"; font-size: 10px; font-weight: 400; color: var(--ink-2); }
+  .card .traits { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 22px; }
+  .card .traits div { display: flex; align-items: center; gap: 10px; }
+  .card .flavor { margin-top: 10px; padding: 8px 10px; font-size: 20px; line-height: 1.05; background: var(--bg); }
+  .card .status { display: inline-flex; align-items: center; gap: 8px; }
+  .card .status i { width: 12px; height: 12px; background: var(--s); box-shadow: 0 0 0 2px var(--ink); }
+  .cards.four { gap: 22px; }
+  .cards.four .card { width: 292px; padding: 12px 13px 13px; }
+  .cards.four .card h3 { font-size: 13px; }
+  .cards.four .card .latin { font-size: 19px; }
+  .cards.four .card .rows, .cards.four .card .traits { font-size: 20px; }
+  .cards.four .card .flavor { font-size: 18px; }
+  .cards.four .blocks i { width: 9px; height: 15px; }
+  .cards.four .pal-name { margin-top: 8px; text-align: center; font-family: "Press Start 2P"; font-size: 10px; color: var(--ink-2); }
+  .cards-note { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 22px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<p class="intro">Pixel theme mockups: still screens for discussion. Real data, real story text. Each species is still a dot — now a chunky pixel — so the story's moving dots carry over.</p>
+
+<!-- 1 · title screen (handheld palette) -->
+<section class="screen handheld title" id="s1">
+  <span class="tag">1 · TITLE · HANDHELD PALETTE</span>
+  <div>
+    <h1 class="px">FEATHERS<br>AT RISK</h1>
+    <p class="dek">Can a bird’s traits determine its extinction risk?</p>
+    <ul class="menu"><li class="on">START THE STORY</li><li>SKIP TO THE ATLAS</li></ul>
+  </div>
+  <div class="box sprite-frame"><canvas class="pix" id="title-sprite"></canvas></div>
+  <p class="cue">SCROLL <span class="blink">▼</span></p>
+</section>
+
+<!-- 2 · the bird -->
+<section class="screen handheld bird" id="s2">
+  <span class="tag">2 · THE BIRD · HANDHELD PALETTE</span>
+  <div>
+    <p class="lead">Here’s our favorite bird:</p>
+    <h2 class="px">THE<br>SHOEBILL</h2>
+    <dl class="box statline" id="statline"></dl>
+  </div>
+  <div><canvas class="pix" id="hero"></canvas><p class="hint">HOVER FOR DETAILS</p></div>
+</section>
+
+<!-- 3 · a story step (handheld) -->
+<section class="screen handheld step" id="s3">
+  <span class="tag">3 · STORY STEP · HANDHELD PALETTE</span>
+  <div class="chartwrap"><canvas class="pix" id="status-h"></canvas><div class="labels" id="labels-h"></div></div>
+  <div>
+    <div class="legend" id="legend-h"></div>
+    <div class="box dialog" style="margin-top:22px"><span class="who">FIELD NOTE</span><br>
+      About 1 in 8 is threatened. Sorted by Red List status, most species land in the safest group. But <b id="thr-h"></b> are vulnerable, like the shoebill, or even worse off.<span class="more blink">▼</span></div>
+  </div>
+</section>
+
+<!-- 4 · the same step (arcade) -->
+<section class="screen arcade step" id="s4">
+  <span class="tag">4 · SAME STEP · ARCADE PALETTE</span>
+  <div class="chartwrap"><canvas class="pix" id="status-a"></canvas><div class="labels" id="labels-a"></div></div>
+  <div>
+    <div class="legend" id="legend-a"></div>
+    <div class="box dialog" style="margin-top:30px"><span class="who">FIELD NOTE</span>
+      About 1 in 8 is threatened. Sorted by Red List status, most species land in the safest group. But <b id="thr-a"></b> are vulnerable, like the shoebill, or even worse off.<span class="more blink">▼</span></div>
+  </div>
+</section>
+
+<!-- 5 · cards -->
+<section class="screen handheld" id="s5" style="display:flex;align-items:center;justify-content:center;">
+  <span class="tag">5 · BIRD CARDS · LIGHT PALETTES</span>
+  <div class="cards four" id="cards"></div>
+  <p class="cards-note">The same card in each light palette. TRAIT RISK = share threatened among birds with the same number of high-risk traits.</p>
+</section>
+
+<script type="module">
+import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+
+// ?p=beige | mint | sky | peach (default: the olive handheld palette)
+const P = new URLSearchParams(location.search).get("p") ?? "handheld";
+document.querySelectorAll(".handheld").forEach((el) => { el.classList.replace("handheld", P); });
+// ?v=berry | navy | mustard | shell: a second palette for the interface
+const V = new URLSearchParams(location.search).get("v");
+if (V) document.querySelectorAll(".screen").forEach((el) => el.classList.add(`v-${V}`));
+document.querySelectorAll(".tag").forEach((el) => {
+  el.textContent = el.textContent.replace("HANDHELD", P === "handheld" ? "OLIVE" : P.toUpperCase()) + (V ? ` + ${V.toUpperCase()}` : "");
+});
+const LIVING = ["LC", "NT", "VU", "EN", "CR"];
+const NAMES = { LC: "Least concern", NT: "Near threatened", VU: "Vulnerable", EN: "Endangered", CR: "Critically endangered" };
+const rows = (await d3.csv("data/birds_atlas.csv")).filter((d) => LIVING.includes(d.status));
+const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const pct = d3.format(".0%");
+
+// ---------- the shoebill as pixel art ----------
+const photo = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = "assets/shoebill.jpg?v=3"; });
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+// Shrink the photo to n x n, then snap every pixel to the palette with ordered dithering.
+function pixelate(n, palette, { zoom = 1, spread = 48, contrast = 1 } = {}) {
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const ctx = c.getContext("2d");
+  const side = photo.naturalWidth / zoom;
+  ctx.drawImage(photo, (photo.naturalWidth - side) / 2, (photo.naturalHeight - side) * 0.1, side, side, 0, 0, n, n);
+  const img = ctx.getImageData(0, 0, n, n);
+  const pal = palette.map(hex);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
+    const t = ((BAYER[y % 4][x % 4] + 0.5) / 16 - 0.5) * spread;
+    const px = [0, 1, 2].map((k) => (img.data[i + k] - 128) * contrast + 128 + t);
+    const best = d3.least(pal, (p) => (p[0] - px[0]) ** 2 + (p[1] - px[1]) ** 2 + (p[2] - px[2]) ** 2);
+    img.data.set(best, i);
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+// Put a pixel image on a canvas, scaled up, inside a pixel circle with a ring.
+function circleSprite(canvas, src, n, scale, ring, bg) {
+  canvas.width = canvas.height = n + 4;
+  canvas.style.width = canvas.style.height = `${(n + 4) * scale}px`;
+  const ctx = canvas.getContext("2d");
+  const data = src.getContext("2d").getImageData(0, 0, n, n).data;
+  const r = n / 2;
+  for (let y = 0; y < n + 4; y++) for (let x = 0; x < n + 4; x++) {
+    const d = Math.hypot(x + 0.5 - (n + 4) / 2, y + 0.5 - (n + 4) / 2);
+    if (d <= r) {
+      const i = ((y - 2) * n + (x - 2)) * 4;
+      ctx.fillStyle = `rgb(${data[i]},${data[i + 1]},${data[i + 2]})`;
+    } else if (d <= r + 2) ctx.fillStyle = ring;
+    else continue;
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+const shades = (el) => ["--ink", "--ink-2", "--mid", "--bg", "--hi"].map((v) => css(el, v));
+const H = document.getElementById("s1");
+const handheld4 = shades(H);
+
+// 1 · title sprite: 4-shade handheld
+const t = document.getElementById("title-sprite");
+const small = pixelate(72, handheld4, { zoom: 1.05, spread: 30, contrast: 1.45 });
+t.width = t.height = 72;
+t.style.width = t.style.height = "360px";
+t.getContext("2d").drawImage(small, 0, 0);
+
+// 2 · hero: the shoebill in a pixel circle, ringed in its status color (vulnerable)
+const heroPal = [...handheld4, "#8d8a80", "#b3b0a6", "#6b7a86", "#a3b1ba", "#d6d3c8"]; // plus grays, so the bird stays blue-gray
+circleSprite(document.getElementById("hero"), pixelate(96, heroPal, { spread: 40 }), 96, 5, css(H, "--vu"));
+
+// stat line
+const shoebill = rows.find((d) => d.sci === "Balaeniceps rex");
+const blocks = (k, n = 10) => `<span class="blocks">${d3.range(n).map((i) => `<i class="${i < k ? "f" : ""}"></i>`).join("")}</span>`;
+const bigMass = d3.quantile(rows, 0.75, (d) => +d.mass);
+const WATER = new Set(["Sea", "Coastal", "Wetland"]);
+rows.forEach((d) => {
+  d.threatened = ["VU", "EN", "CR"].includes(d.status);
+  d.traits = { island: d.island === "1", oneEgg: d.clutch_max !== "" && +d.clutch_max <= 1, heavy: +d.mass >= bigMass, water: WATER.has(d.habitat), specialist: +d.esi >= 1.69 };
+  d.k = Object.values(d.traits).filter(Boolean).length;
+});
+const riskOf = (k) => d3.mean(rows.filter((d) => Math.min(d.k, 4) === Math.min(k, 4)), (d) => d.threatened);
+const shoeRisk = riskOf(shoebill.k);
+document.getElementById("statline").innerHTML = `
+  <dt>STATUS</dt><dd>Vulnerable</dd>
+  <dt>LEFT</dt><dd>3,300–5,300 adults</dd>
+  <dt>WEIGHT</dt><dd>${(+shoebill.mass / 1000).toFixed(1)} kg</dd>
+  <dt>RISK</dt><dd>${blocks(Math.round(shoeRisk * 10))} ${pct(shoeRisk)}</dd>`;
+
+// ---------- 3/4 · the status step: every species is one pixel ----------
+function statusChart(id, labelsId, legendId, theme) {
+  const el = document.getElementById(id).closest(".screen");
+  const colors = Object.fromEntries(LIVING.map((s) => [s, css(el, `--${s.toLowerCase()}`)]));
+  const groups = LIVING.map((s) => rows.filter((d) => d.status === s).length);
+  const W = 1160, Hh = 400, scale = 1, cell = 3, dotPx = 2, colW = 207, gap = (W - 5 * colW) / 6;
+  const c = document.getElementById(id);
+  c.width = W; c.height = Hh;
+  c.style.width = `${W * scale}px`; c.style.height = `${Hh * scale}px`;
+  const ctx = c.getContext("2d");
+  // every species is one lit pixel in a 2 x 2 cell, so the dots stay separate
+  const labels = [];
+  const across = Math.floor(colW / cell);
+  groups.forEach((n, k) => {
+    const x0 = Math.round(gap + k * (colW + gap));
+    ctx.fillStyle = colors[LIVING[k]];
+    for (let j = 0; j < n; j++) {
+      const x = x0 + (j % across) * cell;
+      const y = Hh - cell - Math.floor(j / across) * cell;
+      ctx.fillRect(x, y, dotPx, dotPx);
+    }
+    const top = Hh - Math.ceil(n / across) * cell;
+    labels.push({ x: (x0 + colW / 2) * scale, top: top * scale, n, s: LIVING[k] });
+  });
+  // labels in HTML so the text stays sharp
+  const wrap = document.getElementById(labelsId);
+  const offset = (wrap.clientWidth - W * scale) / 2;
+  const chartTop = wrap.clientHeight - Hh * scale;
+  wrap.innerHTML = labels.map((l) => `<span class="pct" style="left:${offset + l.x}px;top:${chartTop + l.top - 44}px">${d3.format(",")(l.n)}</span>`).join("");
+  document.getElementById(legendId).innerHTML = LIVING.map((s) => `<span><i style="--s:${colors[s]}"></i>${NAMES[s]}</span>`).join("");
+  document.getElementById(`thr-${theme}`).textContent = d3.format(",")(rows.filter((d) => d.threatened).length);
+}
+statusChart("status-h", "labels-h", "legend-h", "h");
+statusChart("status-a", "labels-a", "legend-a", "a");
+
+// ---------- 5 · cards ----------
+// 8x8 pixel icons for the traits ("#" = ink)
+const ICONS = {
+  water: ["...#....", "...#....", "..###...", ".#####..", ".#####..", ".#####..", "..###...", "........"],
+  heavy: ["..###...", ".#...#..", ".......", "########", "########", "########", "########", "........"],
+  specialist: [".######.", "#......#", "#.####.#", "#.#..#.#", "#.#..#.#", "#.####.#", "#......#", ".######."],
+  oneEgg: ["...##...", "..####..", ".######.", ".######.", "########", "########", ".######.", "..####.."],
+  island: ["..#.#...", "...#....", "..###...", "...#....", "...#....", ".#####..", "########", "........"],
+};
+const TRAIT_NAMES = { island: "Island-bound", oneEgg: "Single egg", heavy: "Heavyweight", water: "Water-dweller", specialist: "Picky specialist" };
+function icon(key, color) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 8;
+  c.className = "pix";
+  c.style.width = c.style.height = "24px";
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ICONS[key].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "#") ctx.fillRect(x, y, 1, 1); }));
+  return c;
+}
+function card(el, palette) {
+  const d = shoebill;
+  const risk = riskOf(d.k);
+  const eggs = d3.range(+d.clutch_max).map((i) => (i < +d.clutch_min ? "●" : "○")).join("");
+  el.innerHTML = `
+    <div class="head"><h3>SHOEBILL</h3><span class="no">No.${String(rows.indexOf(d) + 1).padStart(5, "0")}</span></div>
+    <div class="latin">Balaeniceps rex · Wetland</div>
+    <div class="art"><canvas class="pix"></canvas></div>
+    <div class="rows">
+      <div class="row"><b>STATUS</b><span class="status"><i style="--s:var(--vu)"></i>Vulnerable</span></div>
+      <div class="row"><b>WEIGHT</b><span>${(+d.mass / 1000).toFixed(1)} kg</span></div>
+      <div class="row"><b>EGGS</b><span>${eggs}</span></div>
+      <div class="row"><b>TRAIT RISK</b><span>${blocks(Math.round(risk * 10))} ${pct(risk)}</span></div>
+    </div>
+    <div class="traits"></div>
+    <div class="flavor">Stands still for ages in the swamp, then lunges for lungfish with that enormous bill.</div>`;
+  const art = el.querySelector("canvas");
+  const src = pixelate(64, palette, { spread: 34, zoom: 1.0, contrast: palette.length <= 5 ? 1.45 : 1.15 });
+  art.width = art.height = 64;
+  art.style.width = art.style.height = "232px";
+  art.getContext("2d").drawImage(src, 0, 0);
+  const tr = el.querySelector(".traits");
+  Object.entries(d.traits).filter(([, on]) => on).forEach(([k]) => {
+    const row = document.createElement("div");
+    row.append(icon(k, css(el, "--accent")), Object.assign(document.createElement("span"), { textContent: TRAIT_NAMES[k] }));
+    tr.append(row);
+  });
+}
+for (const pal of ["beige", "mint", "sky", "peach"]) {
+  const wrap = document.createElement("div");
+  const el = Object.assign(document.createElement("article"), { className: `box card ${pal}` });
+  wrap.append(el, Object.assign(document.createElement("div"), { className: `pal-name ${pal}`, textContent: pal.toUpperCase() }));
+  document.getElementById("cards").append(wrap);
+  card(el, [...shades(el), "#8d8a80", "#b3b0a6", "#6b7a86", "#a3b1ba"]);
+  el.querySelector(".art canvas").style.width = el.querySelector(".art canvas").style.height = "200px";
+}
+document.body.dataset.ready = "1";
+</script>
+</body>
+</html>
