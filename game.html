@@ -115,6 +115,40 @@ const NEST = sprite([
   '.kkkkkkkkkkkkkk.',
 ]);
 
+const EGG_ROWS = [ // an evil egg, red-eyed, walking
+  '..kkkk..',
+  '.khhhkk.',
+  'khhhkhhk',
+  'khhhhkhk',
+  'kkkhhkkk',
+  'khrhhrhk',
+  'khhhhhhk',
+  'khhkkhhk',
+  '.khhhhk.',
+];
+const EGG_A = sprite([...EGG_ROWS, '..k..k..']), EGG_B = sprite([...EGG_ROWS, '.k....k.']);
+const EGG_CRACKED = sprite([
+  'k.k..k.k',
+  'kkhkkhkk',
+  'khkhhkhk',
+  'khhhhhhk',
+  '.khhhhk.',
+  '..kkkk..',
+]);
+const BOAT = sprite([ // a hunter on a swamp airboat, rifle forward, the fan cage behind
+  '....kkkk........',
+  '...kkkkkk.......',
+  '....kpkp........',
+  'kkkkkppk...kkk..',
+  '....kmmk..k...k.',
+  '...kmmmmk.k...k.',
+  '...kmmmk..k...k.',
+  '..kkkkkkkkkkkkk.',
+  '.kmmmmmmmmmmmmk.',
+  'kmmmmmmmmmmmmk..',
+  '.kkkkkkkkkkkkk..',
+]);
+
 function blit(img, x, y, flip) {
   x = Math.round(x); y = Math.round(y);
   if (!flip) return ctx.drawImage(img, x, y);
@@ -154,6 +188,10 @@ ground(147, 175); checks.push(147); net(153, 0); net(158, 2.1); net(163, 4.2); f
 mat(165, 166, 12); reed(168, 10); reed(169, 10); fishAt(9, 168);
 mat(177, 179, 12);
 ground(181, COLS - 1); checks.push(181); fire(186, 190); fishAt(12, 186, 190);
+const EGGS = [14, 70, 88, 137, 196];   // tiles where evil eggs start walking
+// passing these tiles sends a hunter's airboat in from the right; it reaches you about 6 tiles on, on clear ground
+const BOATS = [3, 80, 128, 192];
+let foes = [];
 
 const tile = (cx, cy) => cx < 0 ? 1 : (cx >= COLS || cy < 0 || cy >= ROWS) ? 0 : map[cy][cx];
 const solid = t => t === 1 || t === 3;
@@ -175,6 +213,27 @@ let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0;
 
 function spawn() {
   Object.assign(p, { x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
+  foes = [ // every life starts with all of them back; boats behind the checkpoint stay gone
+    ...EGGS.map(x => ({ kind: 'egg', x: x * T, y: GROUND * T - 10, w: 8, h: 10, vx: -.3, vy: 0, dead: 0 })),
+    ...BOATS.map(x => ({ kind: 'boat', at: x * T, done: x * T <= p.x, x: 0, y: GROUND * T - 11, w: 16, h: 11, vx: 0, vy: 0, dead: 0 })),
+  ];
+}
+function updateFoe(e, prevBottom) {
+  if (e.dead) { e.dead++; if (e.kind === 'boat') { e.vy += .15; e.y += e.vy; } return; }
+  if (e.kind === 'boat') {
+    if (!e.vx) { if (e.done || p.x < e.at) return; e.x = p.x + 110; e.vx = -1.3; } // speeds in from off screen
+    e.x += e.vx;
+    if (e.x < p.x - 120) { e.vx = 0; e.done = true; return; }
+  } else {
+    const ahead = Math.floor((e.vx < 0 ? e.x - 1 : e.x + e.w) / T);
+    if (solid(tile(ahead, GROUND - 1)) || !solid(tile(ahead, GROUND))) e.vx = -e.vx; // turns at reeds and at dry mud
+    e.x += e.vx;
+  }
+  if (!hits(e.x, e.y, e.w, e.h)) return;
+  if (p.vy > 0 && prevBottom <= e.y + 4) { // landed on its head
+    e.dead = 1; e.vy = -1.5; p.vy = -2.2; p.flap = 45; p.onGround = false;
+    play(e.kind === 'boat' ? laugh : crack);
+  } else if (!p.inv) die(e.kind === 'boat' ? 'HUNTED' : 'EGGED', e.kind === 'boat' ? thud : crack);
 }
 function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; beat = 0; }
 const QUOTES = [
@@ -189,8 +248,10 @@ const QUOTES = [
   'This swamp is cruel. That is why it is worth crossing.',
 ];
 let cause = '', quote = '';
-function die(why) {
-  lives--; cause = why; deadT = 60; clatter();
+function die(why, sound) {
+  if (state !== 'play') return;
+  lives--; cause = why; deadT = 60;
+  play(at => { sound(at); scream(at + .1); clatter(at + .8); });
   let q; do q = QUOTES[Math.floor(Math.random() * QUOTES.length)]; while (q === quote);
   quote = q;
   state = lives > 0 ? 'dead' : 'over';
@@ -244,14 +305,16 @@ function step() {
     p.vy = Math.min(p.vy + .09, 3);
     p.flapping = keys.jump && p.vy > 0 && p.flap > 0 && !p.onGround;
     if (p.flapping) { p.vy = Math.min(p.vy, .5); p.flap--; }
+    const prevBottom = p.y + p.h;
     moveX(); moveY();
     if (p.inv) p.inv--;
-    while (checkpoint + 1 < checks.length && p.x >= checks[checkpoint + 1] * T) checkpoint++;
+    while (checkpoint + 1 < checks.length && p.x >= checks[checkpoint + 1] * T) { checkpoint++; play(ding); }
     for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) { f.got = true; chirp(); }
-    if (p.y > 124) die('STUCK IN DRY MUD'); // the drained, cracked wetland
-    else if (!p.inv && fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6))) die('BURNED');
-    else if (!p.inv && nets.some(n => hits(n.x, netY(n), 12, 12))) die('NETTED');
-    else if (p.x >= HOME * T) { state = 'win'; jingle(); }
+    for (const e of foes) updateFoe(e, prevBottom);
+    if (p.y > 124) die('STUCK IN DRY MUD', squelch); // the drained, cracked wetland
+    else if (!p.inv && fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6))) die('BURNED', burn);
+    else if (!p.inv && nets.some(n => hits(n.x, netY(n), 12, 12))) die('NETTED', netSound);
+    else if (state === 'play' && p.x >= HOME * T) { state = 'win'; jingle(); }
   }
   for (const k in pressed) pressed[k] = false;
 }
@@ -303,6 +366,16 @@ function drawWorld() {
     for (let i = 0; i <= 12; i += 3) { rect(X + i, Y, 1, 12, 'c'); rect(X, Y + i, 12, 1, 'c'); }
     rect(X, Y, 1, 1, 'k'); rect(X + 11, Y, 1, 1, 'k'); rect(X + 6, Y + 6, 1, 1, 'k');
   }
+  for (const e of foes) {
+    const X = e.x - cam;
+    if (e.kind === 'egg') {
+      if (!e.dead) blit((t >> 4) & 1 ? EGG_A : EGG_B, X, e.y);
+      else if (e.dead < 40) blit(EGG_CRACKED, X, e.y + 4);
+    } else if (e.vx || e.dead) {
+      blit(BOAT, X, e.y);
+      rect(X + 12, e.y + 3 + ((t >> 1) & 1) * 2, 1, 2, 'k'); // the spinning fan
+    }
+  }
 }
 function drawBird() {
   if (p.inv && (t >> 2) & 1) return;
@@ -336,8 +409,8 @@ function draw() {
     text('SHOEBILL', 80, 22, 'm', 'center'); text('SHOEBILL', 79, 21, 'k', 'center');
     text('SWAMP', 80, 34, 'm', 'center'); text('SWAMP', 79, 33, 'k', 'center');
     text('Eat lungfish.', 80, 50, 'k', 'center');
-    text('Dodge fire, nets', 80, 61, 'k', 'center');
-    text('and dry mud.', 80, 72, 'k', 'center');
+    text('Stomp evil eggs', 80, 61, 'k', 'center');
+    text('and hunters!', 80, 72, 'k', 'center');
     blit(BIRD_A, 30, GROUND * T - 16);
     if (blink()) text('PRESS START', 80, 96, 'k', 'center');
     return;
@@ -400,19 +473,46 @@ function chirp() { // a lungfish: two quick notes up
   if (!audio || muted) return;
   tone('square', 84, audio.currentTime, .06, .05); tone('square', 89, audio.currentTime + .06, .12, .05);
 }
-function clatter() { // shoebills clatter their bills like a machine gun: a burst of short noise clicks
-  if (!audio || muted) return;
+// ---------- sound effects: each takes the audio time to start at; play() skips them when muted ----------
+const play = fn => { if (audio && !muted) fn(audio.currentTime); };
+function sweep(type, f0, f1, at, len, vol, wobble = 0) { // a tone gliding from f0 to f1 Hz, held, then faded
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len);
+  g.gain.setValueAtTime(vol, at); g.gain.setValueAtTime(vol, at + len * .6); g.gain.exponentialRampToValueAtTime(.001, at + len);
+  if (wobble) { // a fast vibrato: rough and throaty
+    const l = audio.createOscillator(), lg = audio.createGain();
+    l.frequency.value = 30; lg.gain.value = wobble; l.connect(lg).connect(o.frequency); l.start(at); l.stop(at + len);
+  }
+  o.connect(g).connect(audio.destination); o.start(at); o.stop(at + len);
+}
+function hiss(at, len, vol, f0, f1, q = 1) { // noise through a band filter sliding from f0 to f1 Hz
   if (!noise) {
-    noise = audio.createBuffer(1, audio.sampleRate * .04, audio.sampleRate);
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  for (let i = 0; i < 16; i++) {
-    const at = audio.currentTime + i * .045, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
-    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = 1400 + (i % 2) * 500;
-    g.gain.setValueAtTime(.5 * (1 - i / 18), at); g.gain.exponentialRampToValueAtTime(.001, at + .03);
-    s.connect(f).connect(g).connect(audio.destination); s.start(at); s.stop(at + .04);
-  }
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + len);
+  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + len);
+  s.connect(f).connect(g).connect(audio.destination); s.start(at); s.stop(at + len);
 }
+// Real shoebills clatter their bills like a machine gun, and also whine, croak and moo; chicks beg with hiccups.
+function clatter(at) { for (let i = 0; i < 16; i++) hiss(at + i * .045, .03, .5 * (1 - i / 18), 1400 + (i % 2) * 500, 1400 + (i % 2) * 500, 2); }
+function scream(at) { // a whine that rises, then breaks into a hoarse croak
+  sweep('sawtooth', 700, 1600, at, .25, .1, 60);
+  sweep('sawtooth', 1600, 300, at + .25, .45, .1, 90);
+  hiss(at, .7, .12, 3000, 500, 3);
+}
+function laugh(at) { for (let i = 0; i < 5; i++) sweep('square', 520 - i * 30, 780 - i * 30, at + i * .1, .07, .06); } // happy hiccups
+function ding(at) { tone('triangle', 82, at, .7, .14); tone('sine', 94, at, .5, .05); } // A#5, with A#6 on top
+function burn(at) { // a roaring whoosh with crackles
+  hiss(at, .6, .3, 300, 3000, .7);
+  for (let i = 0; i < 10; i++) hiss(at + Math.random() * .5, .015, .35, 4000, 4000, 1);
+}
+function netSound(at) { hiss(at, .18, .3, 600, 3500, 2); sweep('triangle', 180, 60, at + .18, .15, .3); } // a swish, then a thump of rope
+function squelch(at) { sweep('sine', 300, 70, at, .3, .3, 25); hiss(at, .25, .2, 400, 150, 2); }
+function crack(at) { hiss(at, .05, .4, 3000, 1500, 1); sweep('square', 900, 200, at, .06, .08); }
+function thud(at) { sweep('sine', 120, 40, at, .3, .4); hiss(at, .2, .25, 800, 200, 1); }
 
 let last = 0, acc = 0;
 function frame(now) {
