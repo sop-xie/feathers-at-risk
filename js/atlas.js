@@ -506,6 +506,8 @@ function route() {
     familyName: commonName(leaf.parent),
     allRate: base.rate,
     from: dot.width ? [dot.x + dot.width / 2, dot.y + dot.height / 2] : null,
+    // the profile's Prev / Next buttons (and arrow keys) step through the family
+    onSelect: (sci) => { const next = bySci.get(sci); if (next) openSpecies(next); },
   }, leaveProfile);
 }
 // Clicking a species dot pops its profile up over the atlas (and gives it a shareable URL).
