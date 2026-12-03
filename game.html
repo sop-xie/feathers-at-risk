@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shoebill Swamp · Feathers at Risk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <!-- only the theme: the game reads its colors from the CSS variables there -->
+  <link rel="stylesheet" href="css/theme.css">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--ink); font-family: var(--sans); font-size: 22px; }
+    h1 { margin: 0; font-family: var(--pixel); font-size-adjust: none; font-size: clamp(14px, 2vw, 22px); font-weight: 400; text-shadow: .1em .1em 0 var(--mid); }
+    .handheld { padding: 18px; background: var(--ink-2); border: 4px solid var(--ink); box-shadow: inset -4px -4px 0 var(--ink), inset 4px 4px 0 var(--muted); }
+    canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    p { margin: 0; text-align: center; color: var(--ink-2); }
+    kbd { font-family: var(--sans); font-size: 20px; padding: 0 5px; background: var(--hi); border: 2px solid var(--ink); }
+  </style>
+</head>
+<body>
+  <h1>Shoebill Swamp</h1>
+  <div class="handheld">
+    <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp, a side-scrolling platform game"></canvas>
+  </div>
+  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart</p>
+  <p><a href="index.html">← Back to Feathers at Risk</a></p>
+
+<script>
+const W = 160, H = 144, T = 8;
+const cv = document.getElementById('screen'), ctx = cv.getContext('2d');
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// 4 olive shades for everything, the status colors only for hazards
+const C = { k: css('--ink'), m: css('--mid'), p: css('--paper'), h: css('--hi'), o: css('--vu'), r: css('--en'), c: css('--cr') };
+
+function fit() {
+  const s = Math.max(1, Math.floor(Math.min(innerWidth * .9 / W, (innerHeight - 170) / H)));
+  cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---------- sprites: one letter per pixel, '.' is clear ----------
+function sprite(rows) {
+  const w = Math.max(...rows.map(r => r.length));
+  const c = document.createElement('canvas'); c.width = w; c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) { g.fillStyle = C[ch]; g.fillRect(x, y, 1, 1); } }));
+  return c;
+}
+const HEAD = [
+  '....kkkk........',
+  '...kmmmmk.......',
+  '..kmmmmmmk......',
+  '..kmmhkmmkkkkk..',
+  '..kmmmmmkppppppk',
+  '...kmmmkpppppkk.',
+  '...kmmmkkkkkk...',
+];
+const BODY = [
+  '..kmmmmk........',
+  '.kmmmmmmkk......',
+  'kmmpmmmmmmk.....',
+  'kmpmmmmmmmmk....',
+  'kmppmmmmmmmk....',
+  '.kmpmmmmmmk.....',
+  '..kkmmmmkk......',
+];
+const WINGS_UP = [
+  'k.kmmmmk........',
+  'kpkmmmmmkk......',
+  'kppmmmmmmmk.....',
+  'kmmmmmmmmmmk....',
+  'kmmmmmmmmmmk....',
+  '.kmmmmmmmmk.....',
+  '..kkmmmmkk......',
+];
+const BIRD_A = sprite([...HEAD, ...BODY, '....k..k', '...kk..kk']);
+const BIRD_B = sprite([...HEAD, ...BODY, '.....kk.', '....kkk.']);
+const BIRD_FLAP = sprite([...HEAD, ...WINGS_UP, '....kk..', '........']);
+const FISH = sprite([
+  '.kkkkk.k',
+  'kmhkmmkk',
+  'kmmmmmmk',
+  '.kkkkk.k',
+]);
+const FIRE = sprite([
+  '...o....',
+  '..oo..o.',
+  '..oro.o.',
+  '.orroo..',
+  '.orrrro.',
+  'orroorro',
+  'crrrrrrc',
+  'cccccccc',
+]);
+const HEART = sprite([
+  '.kk.kk.',
+  'krrkrrk',
+  'krrrrrk',
+  '.krrrk.',
+  '..krk..',
+  '...k...',
+]);
+const NEST = sprite([
+  'k.k..k..k.k..k.k',
+  'kmkmkmmkmkmmkmkk',
+  'kmmmmmmmmmmmmmmk',
+  'kkmmkmmkmmkmmkkk',
+  '.kkkkkkkkkkkkkk.',
+]);
+
+function blit(img, x, y, flip) {
+  x = Math.round(x); y = Math.round(y);
+  if (!flip) return ctx.drawImage(img, x, y);
+  ctx.save(); ctx.translate(x + img.width, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
+}
+const rect = (x, y, w, h, col) => { ctx.fillStyle = C[col]; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+function text(s, x, y, col, align = 'left') {
+  ctx.font = '8px "Press Start 2P"'; ctx.textBaseline = 'top'; ctx.textAlign = align;
+  ctx.fillStyle = C[col]; ctx.fillText(s, x, y);
+}
+
+// ---------- the level: 0 air, 1 swamp ground, 2 floating vegetation (stand on it from above), 3 reed clump ----------
+const COLS = 220, ROWS = 18, GROUND = 15, HOME = 204;
+const map = Array.from({ length: ROWS }, () => new Uint8Array(COLS));
+const fires = [], nets = [], fish = [], checks = [0];
+const ground = (a, b) => { for (let x = a; x <= b; x++) for (let y = GROUND; y < ROWS; y++) map[y][x] = 1; };
+const mat = (a, b, y) => { for (let x = a; x <= b; x++) map[y][x] = 2; };
+const reed = (x, top) => { for (let y = top; y < GROUND; y++) map[y][x] = 3; };
+const fire = (...xs) => fires.push(...xs);
+const net = (x, phase) => nets.push({ x: x * T, phase });
+const fishAt = (row, ...xs) => xs.forEach(x => fish.push({ x: x * T, y: row * T + 2, got: false }));
+
+ground(0, 24); fishAt(13, 8, 12, 16); reed(20, 13);
+ground(28, 45); fire(33, 43); fishAt(12, 33); mat(36, 39, 11); fishAt(10, 37, 38);
+mat(47, 49, 12); fishAt(11, 48);
+ground(51, 90); checks.push(51); net(58, 0); net(66, 2); fishAt(13, 62);
+reed(74, 13); reed(76, 11); mat(78, 82, 9); fishAt(8, 79, 81); fire(79, 80);
+mat(92, 94, 12); fishAt(11, 93);
+ground(97, 120); checks.push(97); fire(102, 114); net(108, 1); fishAt(12, 102, 114); fishAt(13, 111);
+ground(125, 140); mat(127, 131, 10); mat(134, 138, 7); fire(131); fishAt(9, 131); fishAt(6, 135, 137);
+mat(143, 144, 12); fishAt(11, 143);
+ground(147, 175); checks.push(147); net(153, 0); net(158, 2.1); net(163, 4.2); fishAt(13, 155, 160);
+mat(165, 166, 12); reed(168, 10); reed(169, 10); fishAt(9, 168);
+mat(177, 179, 12);
+ground(181, COLS - 1); checks.push(181); fire(186, 190); fishAt(12, 186, 190);
+
+const tile = (cx, cy) => cx < 0 ? 1 : (cx >= COLS || cy < 0 || cy >= ROWS) ? 0 : map[cy][cx];
+const solid = t => t === 1 || t === 3;
+const netY = n => 16 + (1 + Math.sin(t * .025 + n.phase)) * 46; // the net's top: from 16 down to 108
+const hits = (x, y, w, h) => p.x < x + w && p.x + p.w > x && p.y < y + h && p.y + p.h > y;
+
+// ---------- state ----------
+const keys = {}, pressed = {};
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump',
+               KeyZ: 'jump', KeyX: 'jump', Space: 'jump', Enter: 'start', KeyR: 'restart' };
+addEventListener('keydown', e => { const k = KEYS[e.code]; if (!k) return; e.preventDefault(); if (!keys[k]) pressed[k] = true; keys[k] = true; });
+addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) keys[k] = false; });
+
+const p = { w: 10, h: 14 };
+let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0;
+
+function spawn() {
+  Object.assign(p, { x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
+}
+function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; }
+function die() { lives--; state = 'dead'; deadT = 50; }
+
+function moveX() {
+  p.x += p.vx;
+  const top = Math.floor(p.y / T), bot = Math.floor((p.y + p.h - 1) / T);
+  const cx = Math.floor((p.vx > 0 ? p.x + p.w - 1 : p.x) / T);
+  if (p.vx) for (let cy = top; cy <= bot; cy++) if (solid(tile(cx, cy))) {
+    p.x = p.vx > 0 ? cx * T - p.w : (cx + 1) * T; p.vx = 0; break;
+  }
+}
+function moveY() {
+  const prevBottom = p.y + p.h;
+  p.y += p.vy; p.onGround = false;
+  const l = Math.floor(p.x / T), r = Math.floor((p.x + p.w - 1) / T);
+  if (p.vy >= 0) {
+    const cy = Math.floor((p.y + p.h) / T); // the row under the feet, so standing still counts as landed
+    for (let cx = l; cx <= r; cx++) {
+      const tt = tile(cx, cy);
+      if (solid(tt) || (tt === 2 && prevBottom <= cy * T)) { p.y = cy * T - p.h; p.vy = 0; p.onGround = true; break; }
+    }
+  } else {
+    const cy = Math.floor(p.y / T);
+    for (let cx = l; cx <= r; cx++) if (solid(tile(cx, cy))) { p.y = (cy + 1) * T; p.vy = 0; break; }
+  }
+}
+
+function step() {
+  t++;
+  if (state === 'title' || state === 'over' || state === 'win') {
+    if (pressed.start || pressed.jump || pressed.restart) reset();
+  } else if (pressed.restart) {
+    reset();
+  } else if (state === 'dead') {
+    if (--deadT <= 0) { if (lives > 0) { spawn(); state = 'play'; } else state = 'over'; }
+  } else {
+    frames++;
+    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (dir) { p.vx += dir * .08; p.face = dir; } else p.vx *= .8;
+    p.vx = Math.max(-.9, Math.min(.9, p.vx));
+    if (Math.abs(p.vx) < .02) p.vx = 0;
+    // a heavy bird: it crouches before it takes off, then can flap to slow its fall for a moment
+    if (pressed.jump && p.onGround && !p.crouch) p.crouch = 7;
+    p.air = p.onGround ? 0 : p.air + 1;
+    // takes off even if the crouch carried it just past an edge
+    if (p.crouch && --p.crouch === 0 && p.air < 10) { p.vy = -2.5; p.flap = 45; }
+    p.vy = Math.min(p.vy + .09, 3);
+    p.flapping = keys.jump && p.vy > 0 && p.flap > 0 && !p.onGround;
+    if (p.flapping) { p.vy = Math.min(p.vy, .5); p.flap--; }
+    moveX(); moveY();
+    if (p.inv) p.inv--;
+    while (checkpoint + 1 < checks.length && p.x >= checks[checkpoint + 1] * T) checkpoint++;
+    for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) f.got = true;
+    if (p.y > 124) die(); // sank into the drained, cracked wetland
+    else if (!p.inv && (fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6)) || nets.some(n => hits(n.x, netY(n), 12, 12)))) die();
+    else if (p.x >= HOME * T) state = 'win';
+  }
+  for (const k in pressed) pressed[k] = false;
+}
+
+// ---------- drawing ----------
+const hash = i => ((i * 2654435761) >>> 0) % 1000 / 1000;
+function papyrus(par, gap, base, minTop, thick) {
+  const off = cam * par, first = Math.floor(off / gap) - 1;
+  for (let i = first; i < first + W / gap + 3; i++) {
+    const x = Math.round(i * gap - off + hash(i) * 6), top = minTop + Math.round(hash(i + 99) * 30);
+    rect(x, top, thick, base - top, 'p');
+    rect(x - 3, top, 7 + thick - 1, 1, 'p'); rect(x - 2, top - 1, 5 + thick - 1, 1, 'p'); // the umbel on top
+    rect(x - 4, top + 1, 2, 1, 'p'); rect(x + 2 + thick, top + 1, 2, 1, 'p');
+  }
+}
+let cam = 0;
+function drawWorld() {
+  rect(0, 0, W, H, 'h');
+  papyrus(.3, 17, 120, 50, 1);
+  papyrus(.55, 29, 120, 64, 2);
+  const c0 = Math.floor(cam / T);
+  for (let cx = c0; cx <= c0 + W / T + 1; cx++) {
+    const X = cx * T - cam;
+    if (tile(cx, GROUND) === 0 && cx < COLS) { // the drained wetland: dry, cracked mud
+      rect(X, 128, 8, 16, 'o'); rect(X + (cx % 3) + 1, 130, 1, 5, 'k'); rect(X + 2, 134, 4, 1, 'k'); rect(X + 5 - (cx % 2), 136, 1, 6, 'k');
+    }
+    for (let cy = 0; cy < ROWS; cy++) {
+      const tt = tile(cx, cy), Y = cy * T;
+      if (tt === 1) {
+        if (tile(cx, cy - 1) !== 1) { rect(X, Y, 8, 8, 'm'); rect(X, Y, 8, 1, 'h'); rect(X + 1, Y + 4, 1, 1, 'k'); rect(X + 5, Y + 2, 1, 1, 'k'); rect(X + 3, Y + 6, 1, 1, 'k'); }
+        else { rect(X, Y, 8, 8, 'k'); rect(X + 2, Y + 3, 1, 1, 'm'); rect(X + 6, Y + 6, 1, 1, 'm'); }
+      } else if (tt === 2) {
+        rect(X, Y, 8, 6, 'm'); rect(X, Y, 8, 1, 'h'); rect(X, Y + 5, 8, 1, 'k');
+        rect(X + 1, Y + 6, 1, 2, 'k'); rect(X + 4, Y + 6, 1, 1, 'k'); rect(X + 6, Y + 6, 1, 2, 'k');
+      } else if (tt === 3) {
+        rect(X, Y, 8, 8, 'p'); rect(X + 1, Y, 1, 8, 'k'); rect(X + 4, Y, 1, 8, 'k'); rect(X + 6, Y, 1, 8, 'k'); rect(X + 2, Y, 1, 8, 'm');
+        if (tile(cx, cy - 1) !== 3) { rect(X, Y, 8, 1, 'k'); rect(X + 1, Y - 2, 1, 2, 'k'); rect(X + 4, Y - 3, 1, 3, 'k'); rect(X + 6, Y - 1, 1, 1, 'k'); }
+      }
+    }
+  }
+  checks.forEach((c, i) => { if (!i) return; const X = c * T - cam; rect(X, 108, 1, 12, 'k'); rect(X + 1, 108, 5, 4, i <= checkpoint ? 'k' : 'p'); });
+  blit(NEST, HOME * T + 8 - cam, GROUND * T - 5);
+  blit(BIRD_A, HOME * T + 26 - cam, GROUND * T - 16, true); // its mate, waiting at the nest
+  for (const f of fish) if (!f.got) blit(FISH, f.x - cam, f.y + (Math.floor(t / 20 + f.x) % 2));
+  for (const x of fires) blit(FIRE, x * T - cam, GROUND * T - 8, (t >> 3) & 1);
+  for (const n of nets) { // a poacher's net on a rope
+    const X = n.x - cam, Y = netY(n);
+    rect(X + 6, 0, 1, Y, 'k');
+    for (let i = 0; i <= 12; i += 3) { rect(X + i, Y, 1, 12, 'c'); rect(X, Y + i, 12, 1, 'c'); }
+    rect(X, Y, 1, 1, 'k'); rect(X + 11, Y, 1, 1, 'k'); rect(X + 6, Y + 6, 1, 1, 'k');
+  }
+}
+function drawBird() {
+  if (p.inv && (t >> 2) & 1) return;
+  const img = p.onGround ? (p.vx ? (Math.floor(p.x / 4) & 1 ? BIRD_B : BIRD_A) : BIRD_A)
+            : p.flapping ? ((t >> 3) & 1 ? BIRD_FLAP : BIRD_A) : p.vy < 0 ? BIRD_FLAP : BIRD_A;
+  blit(img, p.x - cam + (p.face > 0 ? -2 : -4), p.y - 2 + (p.crouch ? 1 : 0), p.face < 0);
+}
+const clock = () => { const s = Math.floor(frames / 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function drawHud() {
+  rect(0, 0, W, 11, 'k');
+  for (let i = 0; i < lives; i++) blit(HEART, 2 + i * 9, 3);
+  blit(FISH, 34, 4);
+  text(String(fish.filter(f => f.got).length).padStart(2, '0') + '/' + fish.length, 45, 2, 'h');
+  text(clock(), 158, 2, 'h', 'right');
+}
+function box(x, y, w, h) { rect(x, y, w, h, 'k'); rect(x + 2, y + 2, w - 4, h - 4, 'h'); }
+const blink = () => (t >> 5) & 1;
+
+function draw() {
+  if (state === 'title') {
+    cam = 0; drawWorld();
+    box(8, 14, 144, 74);
+    text('SHOEBILL', 80, 22, 'm', 'center'); text('SHOEBILL', 79, 21, 'k', 'center');
+    text('SWAMP', 80, 34, 'm', 'center'); text('SWAMP', 79, 33, 'k', 'center');
+    text('Eat lungfish.', 80, 50, 'k', 'center');
+    text('Dodge fire, nets', 80, 61, 'k', 'center');
+    text('and dry mud.', 80, 72, 'k', 'center');
+    blit(BIRD_A, 30, GROUND * T - 16);
+    if (blink()) text('PRESS START', 80, 96, 'k', 'center');
+    return;
+  }
+  cam = Math.round(Math.max(0, Math.min(COLS * T - W, p.x - 60)));
+  drawWorld();
+  if (state !== 'dead' || p.y <= 124) drawBird();
+  drawHud();
+  if (state === 'over') {
+    box(20, 46, 120, 44);
+    text('GAME OVER', 80, 56, 'k', 'center');
+    if (blink()) text('PRESS START', 80, 72, 'k', 'center');
+  } else if (state === 'win') {
+    box(4, 16, 152, 104);
+    text('HOME AT LAST!', 80, 24, 'k', 'center');
+    text('LUNGFISH ' + fish.filter(f => f.got).length + '/' + fish.length, 80, 40, 'k', 'center');
+    text('TIME ' + clock(), 80, 52, 'k', 'center');
+    text('Real shoebills', 80, 68, 'k', 'center');
+    text('are listed as', 80, 78, 'k', 'center');
+    text('VULNERABLE', 81, 89, 'k', 'center'); text('VULNERABLE', 80, 88, 'o', 'center');
+    if (blink()) text('PRESS START', 80, 104, 'k', 'center');
+  }
+}
+
+let last = 0, acc = 0;
+function frame(now) {
+  acc += Math.min(100, now - last); last = now;
+  while (acc >= 1000 / 60) { step(); acc -= 1000 / 60; }
+  draw();
+  requestAnimationFrame(frame);
+}
+document.fonts.load('8px "Press Start 2P"').finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
+</script>
+</body>
+</html>
