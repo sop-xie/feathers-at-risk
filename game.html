@@ -28,7 +28,12 @@
 
 <script>
 const W = 160, H = 144, T = 8;
-const cv = document.getElementById('screen'), ctx = cv.getContext('2d');
+// The game draws at 160x144 on `lo`; present() scales that up onto the visible canvas with hard pixel edges,
+// then writes the text at full size there, so letters stay sharp instead of blurring when stretched.
+const cv = document.getElementById('screen'), out = cv.getContext('2d');
+const lo = document.createElement('canvas'); lo.width = W; lo.height = H;
+const ctx = lo.getContext('2d');
+let K = 1, texts = []; // K: screen pixels per game pixel
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // 4 olive shades for everything, the status colors only for hazards
 const C = { k: css('--ink'), m: css('--mid'), p: css('--paper'), h: css('--hi'), o: css('--vu'), r: css('--en'), c: css('--cr') };
@@ -36,6 +41,7 @@ const C = { k: css('--ink'), m: css('--mid'), p: css('--paper'), h: css('--hi'),
 function fit() {
   const s = Math.max(1, Math.floor(Math.min(innerWidth * .9 / W, (innerHeight - 170) / H)));
   cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+  K = Math.max(1, Math.round(s * devicePixelRatio)); cv.width = W * K; cv.height = H * K;
 }
 addEventListener('resize', fit); fit();
 
@@ -115,9 +121,13 @@ function blit(img, x, y, flip) {
   ctx.save(); ctx.translate(x + img.width, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
 }
 const rect = (x, y, w, h, col) => { ctx.fillStyle = C[col]; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-function text(s, x, y, col, align = 'left') {
-  ctx.font = '8px "Press Start 2P"'; ctx.textBaseline = 'top'; ctx.textAlign = align;
-  ctx.fillStyle = C[col]; ctx.fillText(s, x, y);
+const text = (s, x, y, col, align = 'left') => texts.push([s, x, y, col, align]); // drawn by present()
+function present() {
+  out.imageSmoothingEnabled = false;
+  out.drawImage(lo, 0, 0, cv.width, cv.height);
+  out.font = 8 * K + 'px "Press Start 2P"'; out.textBaseline = 'top';
+  for (const [s, x, y, col, align] of texts) { out.textAlign = align; out.fillStyle = C[col]; out.fillText(s, x * K, y * K); }
+  texts = [];
 }
 
 // ---------- the level: 0 air, 1 swamp ground, 2 floating vegetation (stand on it from above), 3 reed clump ----------
@@ -408,7 +418,7 @@ let last = 0, acc = 0;
 function frame(now) {
   acc += Math.min(100, now - last); last = now;
   while (acc >= 1000 / 60) { step(); acc -= 1000 / 60; }
-  draw();
+  draw(); present();
   requestAnimationFrame(frame);
 }
 document.fonts.load('8px "Press Start 2P"').finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
