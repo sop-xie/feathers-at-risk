@@ -321,8 +321,9 @@ function familyGrid({ W, H }, labeled) {
     ...f, cx: left + ((j % cols) + 0.5) * size, cy: top + (Math.floor(j / cols) + 0.5) * size,
   }));
   tokens.forEach((t) => {
-    const inner = R * 0.86;
-    const r = Math.min(R * 0.2, Math.max(0.5, (inner / Math.sqrt(t.n)) * 0.78));
+    const r = Math.min(R * 0.2, Math.max(0.5, ((R * 0.86) / Math.sqrt(t.n)) * 0.78));
+    // Pull the dots in so the outermost one (a square's corner reaches 0.9·√2·r) stays inside the circle.
+    const inner = Math.min(R * 0.86, R - (SQUARE_DOTS ? 1.28 : 1) * r - 1.5);
     const spots = sunflower(t.n, inner).sort((a, b) => b[1] - a[1]); // lowest first
     [...t.list].sort((a, b) => b.threatened - a.threatened || a.shuffle - b.shuffle)
       .forEach((b, j) => put(s, b, t.cx + spots[j][0], t.cy + spots[j][1], r));
