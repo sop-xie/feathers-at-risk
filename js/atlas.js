@@ -5,14 +5,16 @@ import { openProfile, closeProfile, profileOpen } from "./profile.js";
 // ---------- constants ----------
 const SIZE = 800;   // the pack is laid out in an 800 x 800 square
 const MARGIN = 200; // extra width on each side for annotations
+// Colors come from CSS custom properties (style.css, and theme.css when it's loaded).
+const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const STATUS = {
-  LC: { name: "Least concern", color: "#2fa283" },
-  NT: { name: "Near threatened", color: "#e3dcbc" },
-  VU: { name: "Vulnerable", color: "#f19d4c" },
-  EN: { name: "Endangered", color: "#d9533f" },
-  CR: { name: "Critically endangered", color: "#9b1b1b" },
-  EW: { name: "Extinct in the wild", color: "#5c5c5c" },
-  EX: { name: "Extinct", color: "#5c5c5c" },
+  LC: { name: "Least concern", color: token("--lc", "#2fa283") },
+  NT: { name: "Near threatened", color: token("--nt", "#e3dcbc") },
+  VU: { name: "Vulnerable", color: token("--vu", "#f19d4c") },
+  EN: { name: "Endangered", color: token("--en", "#d9533f") },
+  CR: { name: "Critically endangered", color: token("--cr", "#9b1b1b") },
+  EW: { name: "Extinct in the wild", color: token("--ex", "#5c5c5c") },
+  EX: { name: "Extinct", color: token("--ex", "#5c5c5c") },
 };
 const RANK = ["LC", "NT", "VU", "EN", "CR", "EW", "EX"];
 const LIVING = ["LC", "NT", "VU", "EN", "CR"];
@@ -120,9 +122,9 @@ const share = (n) => n.value / root.value;
 // Orders and families are shaded by their share threatened, diverging around the
 // all-birds average: greener = safer than average, redder = more threatened.
 const SHADE_MAX = 0.6;
-const SHADE_STOPS = [[0, "#1d7a60"], [base.rate, STATUS.NT.color], [0.3, STATUS.VU.color], [0.45, STATUS.EN.color], [SHADE_MAX, STATUS.CR.color]];
+const SHADE_STOPS = [[0, token("--shade-low", "#1d7a60")], [base.rate, STATUS.NT.color], [0.3, STATUS.VU.color], [0.45, STATUS.EN.color], [SHADE_MAX, STATUS.CR.color]];
 const shade = d3.scaleLinear(SHADE_STOPS.map((x) => x[0]), SHADE_STOPS.map((x) => x[1])).interpolate(d3.interpolateLab).clamp(true);
-const shadeOf = (node) => { const s = stats(node); return s.living ? shade(s.rate) : "#c9c7c0"; };
+const shadeOf = (node) => { const s = stats(node); return s.living ? shade(s.rate) : token("--shade-empty", "#c9c7c0"); };
 
 // ---------- chart ----------
 const svg = d3.select("#chart").attr("viewBox", [-MARGIN, 0, SIZE + 2 * MARGIN, SIZE]);
@@ -401,7 +403,7 @@ function magnify(leaf, el) {
     magFor = leaf;
     mag.raise().style("display", null)
       .attr("cx", x).attr("cy", y).attr("r", leaf.r)
-      .attr("fill", GONE.has(b.status) ? "#9a9a9a" : STATUS[b.status].color)
+      .attr("fill", GONE.has(b.status) ? token("--ex-light", "#9a9a9a") : STATUS[b.status].color)
       .attr("stroke-width", 2 / perUnit)
       .transition().duration(180).ease(d3.easeBackOut).attr("r", R);
   }

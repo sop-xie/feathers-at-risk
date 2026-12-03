@@ -140,3 +140,48 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
   if (!event.repeat) turn(stops, dir, event.timeStamp); // holding a key down turns one page
 });
+
+// ---------- links to the atlas ----------
+// A link from the story to the atlas glides there quickly instead of jumping, so readers
+// see the atlas is further down the same page. Snapping pauses for the glide, the story
+// skips redrawing the pages it passes (story.js checks html.gliding), and any wheel,
+// touch or key stops it where it is.
+const GLIDE_MS = 900;
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  const target = link && document.getElementById(decodeURIComponent(link.hash.slice(1)));
+  const atlas = pages.at(-1);
+  if (!target || !atlas.contains(target) || atlas.contains(link) || event.defaultPrevented) return;
+  event.preventDefault();
+  const px = (value) => parseFloat(value) || 0;
+  const y = window.scrollY + target.getBoundingClientRect().top
+    - px(getComputedStyle(document.documentElement).scrollPaddingTop) - px(getComputedStyle(target).scrollMarginTop);
+  glideTo(Math.max(0, y));
+});
+function glideTo(y) {
+  const from = window.scrollY;
+  slide = null;
+  if (calm.matches || Math.abs(y - from) < 2) {
+    window.scrollTo({ top: y, behavior: "instant" });
+    return;
+  }
+  const html = document.documentElement;
+  html.classList.add("gliding");
+  const t0 = performance.now();
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  const events = ["wheel", "touchstart", "keydown"];
+  events.forEach((type) => window.addEventListener(type, stop, { passive: true }));
+  const end = () => {
+    events.forEach((type) => window.removeEventListener(type, stop));
+    html.classList.remove("gliding");
+  };
+  requestAnimationFrame(function step(now) {
+    if (stopped) return end();
+    const t = Math.min(1, (now - t0) / GLIDE_MS);
+    window.scrollTo({ top: from + (y - from) * ease(t), behavior: "instant" });
+    if (t < 1) requestAnimationFrame(step);
+    else end();
+  });
+}

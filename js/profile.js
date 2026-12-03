@@ -4,14 +4,16 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import * as topojson from "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm";
 
+// Colors come from CSS custom properties (style.css, and theme.css when it's loaded).
+const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const STATUS = {
-  LC: { name: "Least concern", color: "#2fa283" },
-  NT: { name: "Near threatened", color: "#e3dcbc" },
-  VU: { name: "Vulnerable", color: "#f19d4c" },
-  EN: { name: "Endangered", color: "#d9533f" },
-  CR: { name: "Critically endangered", color: "#9b1b1b" },
-  EW: { name: "Extinct in the wild", color: "#5c5c5c" },
-  EX: { name: "Extinct", color: "#5c5c5c" },
+  LC: { name: "Least concern", color: token("--lc", "#2fa283") },
+  NT: { name: "Near threatened", color: token("--nt", "#e3dcbc") },
+  VU: { name: "Vulnerable", color: token("--vu", "#f19d4c") },
+  EN: { name: "Endangered", color: token("--en", "#d9533f") },
+  CR: { name: "Critically endangered", color: token("--cr", "#9b1b1b") },
+  EW: { name: "Extinct in the wild", color: token("--ex", "#5c5c5c") },
+  EX: { name: "Extinct", color: token("--ex", "#5c5c5c") },
 };
 const LIVING = new Set(["LC", "NT", "VU", "EN", "CR"]);
 const THREAT = new Set(["VU", "EN", "CR"]);

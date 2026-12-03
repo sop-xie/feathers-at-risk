@@ -10,21 +10,26 @@ import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { FAMILY_NAMES } from "./names.js";
 
 // ---------- constants ----------
+// Colors and a few drawing choices come from CSS custom properties (style.css, and
+// theme.css when it's loaded), so a theme restyles the canvas too.
+const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const STATUS = {
-  LC: { name: "Least concern", color: "#2fa283" },
-  NT: { name: "Near threatened", color: "#e3dcbc" },
-  VU: { name: "Vulnerable", color: "#f19d4c" },
-  EN: { name: "Endangered", color: "#d9533f" },
-  CR: { name: "Critically endangered", color: "#9b1b1b" },
+  LC: { name: "Least concern", color: token("--lc", "#2fa283") },
+  NT: { name: "Near threatened", color: token("--nt", "#e3dcbc") },
+  VU: { name: "Vulnerable", color: token("--vu", "#f19d4c") },
+  EN: { name: "Endangered", color: token("--en", "#d9533f") },
+  CR: { name: "Critically endangered", color: token("--cr", "#9b1b1b") },
 };
+const SQUARE_DOTS = token("--dot-shape", "circle") === "square";
+const HERO_PIXELS = +token("--hero-pixels", "0"); // > 0: the photo becomes pixel art this many pixels across
 const LIVING = Object.keys(STATUS);
 const THREATENED = ["VU", "EN", "CR"];
 const RANK = [...LIVING, "EW", "EX"];
-const NEUTRAL = "#bdbab2";  // dots before their status is revealed
-const FADED = 0.28;         // opacity of non-threatened dots when the share threatened is the point
+const NEUTRAL = token("--dot-neutral", "#bdbab2"); // dots before their status is revealed
+const FADED = +token("--faded", "0.28"); // opacity of non-threatened dots when the share threatened is the point
 const MIN_FAMILY = 5;       // the family grid leaves out families with fewer species
 // Two-color mode (a scene's `mono`): threatened species red, the rest gray.
-const MONO = { threatened: "#d9533f", other: "#d3d0c8" };
+const MONO = { threatened: token("--mono-threat", "#d9533f"), other: token("--mono-other", "#d3d0c8") };
 const MOVE_MS = 1000;       // how long one dot travels
 const STAGGER_MS = 450;     // how spread out the departures are
 const MIN_GROUP = 3;        // within-family tests need this many species on each side
@@ -107,7 +112,6 @@ const massTest = familyTest((b) => b.threatened,
 const islandTest = familyTest((b) => b.island, (yes, no) => tally(yes).rate - tally(no).rate);
 
 const familyRate = (f) => tally(byFamily.get(f));
-const inFamily = (f, island) => where((b) => b.family === f && b.island === island);
 const stack = d3.range(5).map((k) => where((b) => Math.min(b.risks, 4) === k));
 const seabirds = where((b) => b.habitat === "Sea");
 
@@ -128,23 +132,25 @@ const STATS = {
   giant: pct(where((b) => b.mass >= 5000).rate),
   giantN: where((b) => b.mass >= 5000).n,
   featuredMass: fmtMass(featured.mass),
+  featuredRisk: pct(stack[Math.min(featured.risks, 4)].rate),
   massYes: massTest.filter((f) => f.diff > 0).length,
   massNo: massTest.filter((f) => f.diff <= 0).length,
   massAll: massTest.length,
   island: pct(where((b) => b.island).rate),
   mainland: pct(where((b) => !b.island).rate),
   islandYes: islandTest.filter((f) => f.diff > 0).length,
-  islandLess: islandTest.filter((f) => f.diff < 0).length,
-  islandTie: islandTest.filter((f) => f.diff === 0).length,
   islandAll: islandTest.length,
-  railIsland: pct(inFamily("Rallidae", true).rate),
-  railOther: pct(inFamily("Rallidae", false).rate),
   stack0: pct(stack[0].rate),
   stack3: pct(stack[3].rate),
   stack4: pct(stack[4].rate),
   stackTimes: d3.format(".0f")(stack[4].rate / stack[0].rate),
   bigMass: fmtMass(bigMass),
 };
+// A row of ten blocks, filled to a share: <span data-blocks="statName">.
+document.querySelectorAll("[data-blocks]").forEach((el) => {
+  const filled = Math.round(parseFloat(STATS[el.dataset.blocks]) / 10);
+  el.innerHTML = d3.range(10).map((k) => `<i${k < filled ? ' class="f"' : ""}></i>`).join("");
+});
 document.querySelectorAll("[data-stat]").forEach((el) => {
   if (el.dataset.stat in STATS) el.textContent = STATS[el.dataset.stat];
   else console.warn(`story.js: no statistic called "${el.dataset.stat}"`);
@@ -180,7 +186,11 @@ const sunflower = (n, R) => d3.range(n).map((i) => {
   const d = R * Math.sqrt((i + 0.5) / n);
   return [d * Math.cos(i * GOLDEN), d * Math.sin(i * GOLDEN)];
 });
-const legendHeight = (W) => (W < 600 ? 50 : 44);
+// Every chart but the opening photo keeps this much paper around it, so labels stay clear
+// of the stage's edges. (The color key sits above each step's text box, not on the chart.)
+// Charts narrower than this (phones) use the compact layout: smaller type, shorter labels.
+const TIGHT = 450;
+const margin = (W) => (W < 600 ? { l: 14, r: 14, t: 16, b: 12 } : { l: 36, r: 36, t: 30, b: 28 });
 
 function text(g, x, y, lines, { anchor = "middle", cls = "" } = {}) {
   const t = g.append("text").attr("x", x).attr("y", y).attr("text-anchor", anchor).attr("class", cls);
@@ -209,10 +219,14 @@ function hero({ W, H }) {
     const angle = b.shuffle * GOLDEN;
     put(s, b, W / 2 + far * Math.cos(angle), H / 2 + far * Math.sin(angle), 2, 0);
   });
-  const R = Math.min(W * 0.49, H * 0.42, H / 2 - 42);
-  put(s, featured, W / 2, H / 2, R);
+  // Big and centered by default; a theme can make it smaller and move it right, to leave
+  // room for the bird's name and stat box (--hero-scale, --hero-align).
+  const side = !small.matches && token("--hero-align", "center") === "right";
+  const R = Math.min(W * 0.49, H * (side ? +token("--hero-scale", "0.42") : 0.42), H / 2 - 42);
+  const x = side ? W - R - 24 : W / 2;
+  put(s, featured, x, H / 2, R);
   s.color = 0;
-  s.notes = (g) => text(g, W / 2, H / 2 + R + 24, [touch.matches ? "Tap the photo for details" : "Hover over the photo for details"], { cls: "small" });
+  s.notes = (g) => text(g, x, H / 2 + R + 24, [touch.matches ? "Tap the photo for details" : "Hover over the photo for details"], { cls: "small" });
   return s;
 }
 
@@ -239,8 +253,10 @@ function crowd({ W, H }) {
 // Sorted by Red List status: equal-width columns, so height counts species.
 function status({ W, H }) {
   const s = blank();
-  const top = 34;
-  const bottom = H - legendHeight(W) - 46;
+  const textPx = fontPx("");
+  const smallPx = fontPx("small");
+  const top = textPx + 14; // room for the tallest column's count
+  const bottom = H - (14 + 2.2 * smallPx); // room for two-line status names
   const slot = W / LIVING.length;
   const width = slot * 0.82;
   const groups = LIVING.map((k) => birds.filter((b) => b.status === k));
@@ -262,14 +278,17 @@ function status({ W, H }) {
       const clash = k === featured.status && Math.abs(lineX - x) < 24;
       const countX = clash ? lineX + (lineX > x ? -24 : 24) : x;
       text(g, countX, bottom - height(j) - 8, [{ strong: num(groups[j].length) }]);
-      text(g, x, bottom + 18, STATUS[k].name.split(" "), { cls: "small" });
+      text(g, x, bottom + 8 + smallPx, STATUS[k].name.split(" "), { cls: "small" });
     });
     const x0 = left(2);
     const x1 = left(4) + across * cell;
-    const y = bottom - height(2) - 92;
+    const y = bottom - height(2) - 60 - textPx;
     g.append("path").attr("class", "bracket").attr("d", `M${x0},${y + 8}V${y}H${x1}V${y + 8}`);
-    text(g, (x0 + x1) / 2, y - 50, [{ strong: "About 1 in 8" }], { cls: "big" });
-    text(g, (x0 + x1) / 2, y - 28, [`${num(base.threat)} threatened`, `species (${pct(base.rate)})`]);
+    const lineY = y - 12 - 1.2 * textPx; // the two lines' first baseline
+    const bigCls = W < TIGHT ? "big tight" : "big";
+    const cx = Math.min((x0 + x1) / 2, W - textWidth("About 1 in 8", bigCls) / 2); // kept on the stage
+    text(g, cx, lineY - textPx - 12, [{ strong: "About 1 in 8" }], { cls: bigCls });
+    text(g, (x0 + x1) / 2, lineY, [`${num(base.threat)} threatened`, `species (${pct(base.rate)})`]);
     tagFeatured(g, s, 0, -34, W);
   };
   return s;
@@ -281,9 +300,15 @@ function status({ W, H }) {
 function familyGrid({ W, H }, labeled) {
   const s = blank();
   s.mono = 1;
-  const tight = W < 600;
-  const top = tight ? 52 : 80; // room for labels, kept even when there are none so nothing moves
-  const height = H - legendHeight(W) - top - 8;
+  const tight = W < TIGHT;
+  // Room for two lines of labels and their leader lines, kept even when there are none
+  // so nothing moves.
+  const labelCls = tight ? "small" : "";
+  const labelPx = fontPx(labelCls);
+  const labelY = labelPx; // first line's baseline
+  const lineTop = labelY + 1.2 * labelPx + labelPx * 0.45;
+  const top = lineTop + (tight ? 18 : 26);
+  const height = H - top;
   let best = { size: 0 };
   for (let cols = 4; cols <= 40; cols++) {
     const size = Math.min(W / cols, height / Math.ceil(bigFamilies.length / cols));
@@ -304,8 +329,8 @@ function familyGrid({ W, H }, labeled) {
   });
   s.back = (ctx) => {
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#f5f4f0";
-    ctx.strokeStyle = "#e3e0d8";
+    ctx.fillStyle = token("--well", "#f5f4f0");
+    ctx.strokeStyle = token("--well-line", "#e3e0d8");
     tokens.forEach((t) => {
       ctx.beginPath();
       ctx.arc(t.cx, t.cy, R, 0, 2 * Math.PI);
@@ -316,13 +341,13 @@ function familyGrid({ W, H }, labeled) {
   // Labels in a row above the grid, each with a line down to its family.
   const marked = tokens.filter((t) => labeled.includes(t.family));
   s.notes = (g) => {
-    const spacing = Math.min(tight ? 96 : 130, (W - 2 * Math.max(left, 0)) / Math.max(1, marked.length));
+    const spacing = Math.min(tight ? 96 : 180, (W - 2 * Math.max(left, 0)) / Math.max(1, marked.length));
     marked.forEach((t, j) => {
       const x = Math.max(left, 0) + spacing * (j + 0.5);
       g.append("circle").attr("class", "spot").attr("cx", t.cx).attr("cy", t.cy).attr("r", R + 1.5);
-      g.append("line").attr("x1", x).attr("y1", tight ? 34 : 56).attr("x2", t.cx).attr("y2", t.cy - R - 2);
-      text(g, x, tight ? 13 : 30, [{ strong: familyName(t.family) }, tight ? pct(t.rate) : `${pct(t.rate)} threatened`],
-        { cls: tight ? "small" : "" });
+      g.append("line").attr("x1", x).attr("y1", lineTop).attr("x2", t.cx).attr("y2", t.cy - R - 2);
+      text(g, x, labelY, [{ strong: familyName(t.family) }, tight ? pct(t.rate) : `${pct(t.rate)} threatened`],
+        { cls: labelCls });
     });
   };
   const byName = new Map(tokens.map((t) => [t.family, t]));
@@ -340,10 +365,18 @@ function familyGrid({ W, H }, labeled) {
 // A group's `name` (optional) is used in its tooltip instead of its label.
 function columns({ W, H }, groups, axis = null) {
   const s = blank();
-  const tight = W < 600;
-  const left = tight ? 34 : 58;
-  const top = 44;
-  const bottom = H - legendHeight(W) - (tight ? 62 : 66) - (axis ? (tight ? 34 : 40) : 0);
+  const tight = W < TIGHT;
+  // Label space measured from the fonts: "All birds 12%" on the left, the big rate on top,
+  // the column names (up to three lines with the count) and the axis title below.
+  const smallPx = fontPx("small");
+  const axisCls = tight ? "small" : "";
+  const axisPx = fontPx(axisCls);
+  const left = Math.max(textWidth("birds", "small"), textWidth(pct(base.rate), "small b")) + 12;
+  const top = fontPx(`rate main${tight ? " tight" : ""}`) + 16;
+  const labelLines = d3.max(groups, (g) => g.label.length) + 1;
+  const labelsBottom = 8 + smallPx + (labelLines - 1) * 1.2 * smallPx; // last label line's baseline
+  const axisY = labelsBottom + 14 + axisPx;
+  const bottom = H - (axis ? axisY + 1.3 * smallPx : labelsBottom) - smallPx * 0.3;
   const slot = (W - left) / groups.length;
   const width = Math.min(slot * 0.86, 150);
   const height = bottom - top;
@@ -372,12 +405,12 @@ function columns({ W, H }, groups, axis = null) {
       g.append("line").attr("class", "share").attr("x1", c.x - 2).attr("x2", c.x + width + 2)
         .attr("y1", yAt(c.rate)).attr("y2", yAt(c.rate));
       text(g, mid, top - 14, [{ strong: pct(c.rate) }], { cls: `rate${c.main ? " main" : ""}${tight ? " tight" : ""}` });
-      text(g, mid, bottom + 18, [...c.label.map((l) => (c.main ? { strong: l } : l)), num(c.n)], { cls: "small" })
+      text(g, mid, bottom + 8 + smallPx, [...c.label.map((l) => (c.main ? { strong: l } : l)), num(c.n)], { cls: "small" })
         .select("tspan:last-child").attr("class", "muted");
     });
     if (axis) {
-      text(g, left + (W - left) / 2, bottom + (tight ? 54 : 58), [{ strong: axis[0] }], { cls: tight ? "small" : "" });
-      text(g, left + (W - left) / 2, bottom + (tight ? 68 : 75), [axis[1]], { cls: "small muted" });
+      text(g, left + (W - left) / 2, bottom + axisY, [{ strong: axis[0] }], { cls: axisCls });
+      text(g, left + (W - left) / 2, bottom + axisY + 1.3 * smallPx, [axis[1]], { cls: "small muted" });
     }
     g.append("line").attr("class", "average").attr("x1", left).attr("x2", W).attr("y1", yAt(base.rate)).attr("y2", yAt(base.rate));
     text(g, left - 6, yAt(base.rate) - 9, ["All", "birds", { strong: pct(base.rate) }], { anchor: "end", cls: "small" });
@@ -390,109 +423,105 @@ function columns({ W, H }, groups, axis = null) {
   return s;
 }
 
-// Greedy word wrap for SVG text. `words` is a string, with _underscores_ around italic
-// words; returns lines of { text, em }. Measured in the stage's sans (bold by default).
-const measurer = document.createElement("canvas").getContext("2d");
-function wrapWords(words, width, px, weight = 700) {
-  const lines = [[]];
-  let used = 0;
-  for (const raw of words.split(" ")) {
-    const w = { text: raw.replace(/_/g, ""), em: raw.startsWith("_") };
-    measurer.font = `${w.em ? "italic " : ""}${weight} ${px}px "Libre Franklin", "Helvetica Neue", Arial, sans-serif`;
-    const size = measurer.measureText(w.text).width;
-    const space = measurer.measureText(" ").width;
-    if (lines.at(-1).length && used + space + size > width) {
-      lines.push([]);
-      used = size;
-    } else {
-      used += (lines.at(-1).length ? space : 0) + size;
-    }
-    lines.at(-1).push(w);
-  }
-  return lines;
+// Text measured in a hidden SVG text with the given class, so layouts match whatever font
+// the CSS (or theme) gives that class.
+let probe = null;
+function textProbe(cls) {
+  probe ??= d3.select(".story-stage svg").append("text").attr("visibility", "hidden").attr("aria-hidden", "true");
+  return probe.attr("class", cls);
 }
-
-// Families as equal-size circles, split into two camps, so each camp's size counts
-// families. Inside a circle, `key` orders the species from left to right.
-function camps({ W, H }, tests, { yes, no, key, axis, tip }) {
+const textWidth = (text, cls, em = false) => textProbe(cls).attr("font-style", em ? "italic" : null).text(text).node().getComputedTextLength();
+const fontPx = (cls) => parseFloat(getComputedStyle(textProbe(cls).text("x").node()).fontSize);
+// A few families, one bar each, filled column by column with the family's species.
+// Without `split`: in order of weight, lightest on the left, heaviest on the right (in
+// order, not to scale), so if size mattered the threatened colors would bunch up on the
+// right. With `split` ({ test, names }): two boxes side by side, the species that fail the
+// test on the left and those that pass it on the right, most endangered first in each.
+// Each family: [family, verdict], the verdict a string or a function of the two parts.
+function lineup({ W, H }, families, split = null) {
   const s = blank();
-  const tight = W < 600;
-  const gap = tight ? 18 : 40;
-  const width = (W - gap) / 2;
-  // Each camp's heading wraps to fit its half; the families start below the longer one.
-  const px = tight ? 18 : 24; // .big and .big.tight in story.css
-  const lineHeight = px * 1.2;
-  let titleY = small.matches ? 30 : 64; // phones: the chart is short, so less room on top
-  const sides = [
-    { ...yes, x: 0, list: tests.filter((t) => t.diff > 0) },
-    { ...no, x: width + gap, list: tests.filter((t) => t.diff <= 0) },
-  ].map((side) => ({ ...side, lines: wrapWords(side.title, width, px) }));
-  let countY = titleY + (d3.max(sides, (c) => c.lines.length) - 1) * lineHeight + (tight ? 20 : 26);
-  let top = countY + (tight ? 16 : 26);
-  const height = H - legendHeight(W) - top - 12;
-  // The footnote sits in the space under the right-hand camp, which has fewer families:
-  // "Each circle is one family", then how to read a circle.
-  const notePx = tight ? 14 : 17;
-  const axisPx = small.matches ? 11 : 12.5; // .small in story.css
-  const noteLines = wrapWords("*Each circle is one family.", width, notePx, 400);
-  const axisLines = wrapWords(axis, width, axisPx, 400);
-  const noteGap = tight ? 18 : 30;
-  const noteHeight = noteLines.length * notePx * 1.2 + 6 + axisLines.length * axisPx * 1.3;
-  const rows = (n, size) => Math.ceil(n / Math.floor(width / size));
-  const fits = (size) => d3.max(sides, (c) => rows(c.list.length, size)) * size <= height
-    && rows(sides[1].list.length, size) * size + noteGap + noteHeight <= height;
-  let size = 76;
-  while (size > 8 && !fits(size)) size -= 0.5;
-  const across = Math.floor(width / size);
-  // Center everything, headings included, in the space left over above the key.
-  const used = Math.max(d3.max(sides, (c) => rows(c.list.length, size)) * size,
-    rows(sides[1].list.length, size) * size + noteGap + noteHeight);
-  const shift = Math.max(0, (height - used) / 2);
-  titleY += shift;
-  countY += shift;
-  top += shift;
-  const noteY = top + rows(sides[1].list.length, size) * size + noteGap + notePx * 0.8;
-  const R = size / 2 - 1.5;
-  const tokens = sides.flatMap((side) => side.list.map((t, j) => ({
-    ...t,
-    cx: side.x + ((j % across) + 0.5) * size,
-    cy: top + (Math.floor(j / across) + 0.5) * size,
-  })));
-  tokens.forEach((t) => {
-    const inner = R * 0.88;
-    const spots = sunflower(t.list.length, inner).sort((a, b) => a[0] - b[0]);
-    const r = Math.min(4, Math.max(0.5, (inner / Math.sqrt(t.list.length)) * 0.72));
-    [...t.list].sort((a, b) => key(a) - key(b) || a.shuffle - b.shuffle).forEach((b, j) => {
-      put(s, b, t.cx + spots[j][0], t.cy + spots[j][1], r, b.threatened ? 1 : FADED);
-    });
+  const tight = W < TIGHT;
+  const labelCls = tight ? "small" : "";
+  const labelPx = fontPx(labelCls);
+  const byRank = (a, b) => RANK.indexOf(b.status) - RANK.indexOf(a.status) || a.i - b.i;
+  const groups = families.map(([family, verdict]) => {
+    const all = byFamily.get(family);
+    const parts = split
+      ? [all.filter((b) => !split.test(b)), all.filter(split.test)]
+        .map((list, k) => ({ name: split.names[k], list: list.sort(byRank), ...tally(list) }))
+      : [{ list: all.filter((b) => b.mass > 0).sort((a, b) => a.mass - b.mass || a.i - b.i) }];
+    const list = parts.flatMap((p) => p.list);
+    return { family, parts, list, ...tally(list), verdict: typeof verdict === "function" ? verdict(parts) : verdict };
   });
-  s.back = (ctx) => {
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#cfcdc6";
-    ctx.fillStyle = "#faf9f6";
-    tokens.forEach((t) => {
-      ctx.beginPath();
-      ctx.arc(t.cx, t.cy, R, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    });
-  };
+  const verdictPx = tight ? 0 : fontPx("verdict");
+  const headH = Math.max(labelPx, verdictPx) * 1.25 + 14; // the family's name and verdict above its bar
+  const footCls = tight ? "" : "weight";
+  const footPx = fontPx(footCls);
+  const footH = footPx * 1.3 + 12; // the labels below each bar
+  const fixed = groups.length * (headH + footH);
+  const room = Math.max(14, Math.min(tight ? 64 : 96, (H - fixed - groups.length * 16) / groups.length));
+  const GAP = 1; // empty columns between the two parts
+  // Rows of squarish cells; a small family gets one row and a shorter bar.
+  groups.forEach((g) => {
+    g.down = Math.max(1, Math.round(room / Math.sqrt((W * room) / g.list.length)));
+    const cols = g.parts.map((p) => Math.ceil(p.list.length / g.down));
+    g.dx = W / (d3.sum(cols) + GAP * (g.parts.length - 1));
+    g.dy = Math.min(room / g.down, g.dx);
+    g.h = g.dy * g.down;
+    let c = 0;
+    g.parts.forEach((p, k) => { p.c0 = c; p.c1 = c + cols[k]; c = p.c1 + GAP; });
+  });
+  // Spread the bars out, but not too far; the leftover space goes above and below.
+  const gap = Math.min((H - fixed - d3.sum(groups, (g) => g.h)) / groups.length, labelPx * 2.5);
+  const used = fixed + d3.sum(groups, (g) => g.h) + gap * groups.length;
+  let y = Math.max(0, (H - used) / 2);
+  groups.forEach((g) => {
+    y += gap;
+    g.y = y + Math.max(labelPx, verdictPx); // the family name's baseline
+    y += headH;
+    g.top = y;
+    const r = Math.min(13, Math.max(0.6, Math.min(g.dx, g.dy) * 0.43));
+    g.parts.forEach((p) => p.list.forEach((b, j) => put(s, b, (p.c0 + Math.floor(j / g.down) + 0.5) * g.dx,
+      y + ((j % g.down) + 0.5) * g.dy, r, b.threatened ? 1 : FADED)));
+    y += g.h + footH;
+  });
   s.notes = (g) => {
-    sides.forEach((side) => {
-      const t = g.append("text").attr("x", side.x).attr("y", titleY).attr("class", `big b${tight ? " tight" : ""}`);
-      side.lines.forEach((line, i) => {
-        const row = t.append("tspan").attr("x", side.x).attr("dy", i ? lineHeight : 0);
-        line.forEach((w, j) => row.append("tspan").attr("font-style", w.em ? "italic" : null).text((j ? " " : "") + w.text));
-      });
-      text(g, side.x, countY, [`${side.list.length} of ${tests.length} families`], { anchor: "start", cls: tight ? "small" : "" });
+    groups.forEach((grp) => {
+      const t = text(g, 0, grp.y, [{ strong: familyName(grp.family) }], { anchor: "start", cls: labelCls });
+      t.append("tspan").attr("class", "muted").text(`  ${grp.threat} of ${grp.n} threatened`);
+      if (grp.verdict && !tight) {
+        // The verdicts glow twice together once the squares have landed
+        text(g, W, grp.y, [grp.verdict], { anchor: "end", cls: "verdict glow" });
+      }
+      grp.parts.forEach((p) => g.append("rect").attr("class", "track")
+        .attr("x", p.c0 * grp.dx - 3).attr("y", grp.top - 3)
+        .attr("width", (p.c1 - p.c0) * grp.dx + 6).attr("height", grp.h + 6));
+      const below = grp.top + grp.h + 10 + footPx;
+      const end = (x, anchor, word, value) => {
+        const t = g.append("text").attr("x", x).attr("y", below).attr("text-anchor", anchor).attr("class", footCls);
+        t.append("tspan").attr("class", "muted").text(`${word} `);
+        t.append("tspan").attr("class", "b").text(value);
+        return t.node().getComputedTextLength();
+      };
+      if (split) {
+        // "Elsewhere 12%" under the left box, "Islands only 51%" under the right one
+        grp.parts.forEach((p, k) => end(k ? W : 0, k ? "end" : "start", p.name, pct(p.rate)));
+        return;
+      }
+      // "Lightest 99 g ————→ Heaviest 4.2 kg", with a long arrow from one to the other
+      const x1 = end(0, "start", "Lightest", fmtMass(grp.list[0].mass)) + 18;
+      const x2 = W - end(W, "end", "Heaviest", fmtMass(grp.list.at(-1).mass)) - 22;
+      const ay = below - footPx * 0.32;
+      g.append("line").attr("class", "arrow").attr("x1", x1).attr("x2", x2 - 2).attr("y1", ay).attr("y2", ay);
+      g.append("path").attr("class", "arrow").attr("d", `M${x2 - 12},${ay - 7}L${x2},${ay}L${x2 - 12},${ay + 7}`);
     });
-    const x = sides[1].x;
-    const lines = (y, list, cls, step) => list.forEach((line, i) => text(g, x, y + i * step, [line.map((w) => w.text).join(" ")], { anchor: "start", cls }));
-    lines(noteY, noteLines, `note${tight ? " tight" : ""}`, notePx * 1.2);
-    lines(noteY + (noteLines.length - 1) * notePx * 1.2 + 6 + axisPx * 1.3, axisLines, "small muted", axisPx * 1.3);
   };
-  const byName = new Map(tokens.map((t) => [t.family, t]));
-  s.tip = (b) => (byName.has(b.family) ? `${familyName(b.family)}: ${tip(byName.get(b.family))}` : "");
+  s.tip = (b) => {
+    const grp = groups.find((x) => x.family === b.family);
+    if (!split) return `${familyName(b.family)}: #${grp.list.indexOf(b) + 1} of ${grp.n} by weight, lightest first`;
+    const p = grp.parts.find((x) => x.list.includes(b));
+    return `${familyName(b.family)}, ${p.name.toLowerCase()}: ${p.threat} of ${p.n} threatened`;
+  };
   return s;
 }
 
@@ -501,6 +530,14 @@ const MASSES = [
   [0, 10, "Under", "10 g"], [10, 30, "10–", "30 g"], [30, 100, "30–", "100 g"], [100, 300, "100–", "300 g"],
   [300, 1000, "300 g–", "1 kg"], [1000, 5000, "1–", "5 kg"], [5000, Infinity, "5 kg", "and up"],
 ];
+
+// Which color key each step shows above its text: the five statuses, or the two colors
+// (threatened or not). Steps without one have no colors to explain.
+const KEY_OF = {
+  // (the status chart labels its own columns, so it needs no key)
+  families: "two", habitat: "status", mass: "status", massFamilies: "status",
+  island: "status", islandFamilies: "status", stack: "status",
+};
 
 const SCENES = {
   hero,
@@ -515,24 +552,18 @@ const SCENES = {
   mass: (box) => columns(box, MASSES.map(([lo, hi, ...label]) => ({
     label, main: hi === Infinity, test: (b) => b.mass >= lo && b.mass < hi,
   }))),
-  massFamilies: (box) => camps(box, massTest, {
-    yes: { title: "Families where threatened birds are heavier" },
-    no: { title: "Families where threatened birds are _not_ heavier" },
-    key: (b) => b.mass,
-    axis: "Inside it, lighter species are on the left and heavier ones on the right.",
-    tip: (t) => `median ${fmtMass(d3.median(t.yes, (b) => b.mass))} for threatened species, ${fmtMass(d3.median(t.no, (b) => b.mass))} for the rest`,
-  }),
+  massFamilies: (box) => lineup(box, [
+    ["Procellariidae", "Threatened at every size"],
+    ["Anatidae", "Size doesn’t matter"],
+    ["Bucerotidae", "Here, size matters"],
+  ]),
   island: (box) => columns(box, [
     { label: ["Breeds only", "on islands"], main: true, test: (b) => b.island },
     { label: ["All other", "birds"], test: (b) => !b.island },
   ]),
-  islandFamilies: (box) => camps(box, islandTest, {
-    yes: { title: "Families where island breeders are at more risk" },
-    no: { title: "Families where island breeders are _not_ at more risk" },
-    key: (b) => +b.island,
-    axis: "Inside it, island-only breeders are on the right.",
-    tip: (t) => `${pct(tally(t.yes).rate)} of island-only breeders threatened, ${pct(tally(t.no).rate)} of the rest`,
-  }),
+  islandFamilies: (box) => lineup(box, ["Procellariidae", "Anatidae", "Bucerotidae"]
+    .map((f) => [f, ([other, island]) => `${d3.format(".1~f")(island.rate / other.rate)}× the risk on islands`]),
+    { test: (b) => b.island, names: ["Elsewhere", "Islands only"] }),
   stack: (box) => columns(box, d3.range(5).map((k) => ({
     label: [k === 4 ? "4 or 5" : String(k)],
     name: `${k === 4 ? "4 or 5" : k} high-risk trait${k === 1 ? "" : "s"}`,
@@ -541,10 +572,78 @@ const SCENES = {
   })), ["Number of high-risk traits", "Each one comes with an above-average threat rate"]),
 };
 
+// Lays a scene out in the stage minus its margin, then shifts everything it draws over.
+function withMargin(make, { W, H }) {
+  const m = margin(W);
+  const s = make({ W: W - m.l - m.r, H: H - m.t - m.b });
+  const local = { x: Float32Array.from(s.x), y: Float32Array.from(s.y) };
+  for (let i = 0; i < N; i++) {
+    s.x[i] += m.l; // NaN ("stay put") stays NaN
+    s.y[i] += m.t;
+  }
+  const { back, notes, area } = s;
+  if (back) s.back = (ctx) => { ctx.save(); ctx.translate(m.l, m.t); back(ctx); ctx.restore(); };
+  // Labels are drawn in a shifted group, and some point at a dot (the shoebill), so while
+  // they're drawn the scene shows its unshifted positions.
+  if (notes) s.notes = (g) => {
+    const shifted = { x: s.x, y: s.y };
+    Object.assign(s, local);
+    try { notes(g.append("g").attr("transform", `translate(${m.l},${m.t})`)); } finally { Object.assign(s, shifted); }
+  };
+  if (area) s.area = (mx, my) => area(mx - m.l, my - m.t);
+  return s;
+}
+
 // ---------- the engine ----------
 const frameWidth = (r) => Math.min(7, r / 12); // the dot's color, left showing around the photo
 const photo = new Image();
 photo.src = FEATURED_PHOTO;
+
+// Pixel themes (--hero-pixels > 0): the photo shrunk to a few dozen pixels, each snapped
+// to the theme's palette with ordered dithering, on a square plate in the bird's status
+// color (the rim). Built once, then scaled up without smoothing.
+let pixelCache = null;
+function pixelArt() {
+  if (!HERO_PIXELS || !photo.complete || !photo.naturalWidth) return null;
+  if (pixelCache) return pixelCache;
+  const n = HERO_PIXELS;
+  const rim = Math.max(1, Math.round(n / 48));
+  const size = n + 2 * rim;
+  const canvasOf = () => Object.assign(document.createElement("canvas"), { width: size, height: size });
+  const hex = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const palette = [...["--ink", "--ink-2", "--mid", "--paper", "--hi"].map((v) => token(v, "")).filter(Boolean),
+    "#8d8a80", "#b3b0a6", "#6b7a86", "#a3b1ba", "#d6d3c8"].map(hex); // the grays keep the bird blue-gray
+  const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  // --hero-levels > 0: keep the photo's own colors, each channel cut to that many levels
+  // (a limited retro palette that still shows what the bird looks like). Otherwise snap
+  // every pixel to the theme's few shades.
+  const levels = +token("--hero-levels", "0");
+  const step = 255 / Math.max(1, levels - 1);
+  const art = canvasOf();
+  const actx = art.getContext("2d", { willReadFrequently: true });
+  const side = Math.min(photo.naturalWidth, photo.naturalHeight);
+  actx.drawImage(photo, (photo.naturalWidth - side) / 2, (photo.naturalHeight - side) * PHOTO_FOCUS, side, side, rim, rim, n, n);
+  const img = actx.getImageData(0, 0, size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const k = (y * size + x) * 4;
+    if (x < rim || y < rim || x >= size - rim || y >= size - rim) { img.data[k + 3] = 0; continue; }
+    const t = ((BAYER[y % 4][x % 4] + 0.5) / 16 - 0.5) * (levels ? step : 40);
+    const px = [img.data[k] + t, img.data[k + 1] + t, img.data[k + 2] + t];
+    img.data.set(levels
+      ? px.map((v) => Math.round(Math.min(255, Math.max(0, v)) / step) * step)
+      : d3.least(palette, (p) => (p[0] - px[0]) ** 2 + (p[1] - px[1]) ** 2 + (p[2] - px[2]) ** 2), k);
+    img.data[k + 3] = 255;
+  }
+  actx.putImageData(img, 0, 0);
+  const plate = canvasOf();
+  const pctx = plate.getContext("2d");
+  pctx.fillStyle = STATUS[featured.status].color;
+  pctx.fillRect(0, 0, size, size);
+  pixelCache = { photo: art, plate, rimShare: rim / size };
+  return pixelCache;
+}
+// How far in from the picture's edge the photo starts (the colored rim), in pixels.
+const heroInset = (r) => (HERO_PIXELS ? 2 * r * (Math.max(1, Math.round(HERO_PIXELS / 48)) / (HERO_PIXELS + 2 * Math.max(1, Math.round(HERO_PIXELS / 48)))) : frameWidth(r));
 
 function makeStory(section) {
   const stage = section.querySelector(".story-stage");
@@ -552,10 +651,29 @@ function makeStory(section) {
   const ctx = canvas.getContext("2d");
   const notes = d3.select(stage).select("svg");
   const tooltip = stage.querySelector(".tooltip");
-  const legend = stage.querySelector(".story-legend");
   const bubble = stage.querySelector(".bubble");
   const steps = [...section.querySelectorAll(".step")];
   const first = steps[0].dataset.scene;
+  // Each ordinary step's text goes in one box (theme.css draws it as a dialogue box).
+  // Charts colored by status get the color key just above the text: the five statuses
+  // stacked safest first, the same order the colors stack in the columns (top to bottom).
+  const keyItem = (color, label) => `<span class="item"><span class="dot" style="background:${color}"></span>${label}</span>`;
+  const KEYS = {
+    status: LIVING.map((k) => keyItem(STATUS[k].color, STATUS[k].name)).join(""),
+    two: keyItem(MONO.threatened, "Threatened") + keyItem(MONO.other, "Not threatened"),
+  };
+  steps.filter((el) => !el.matches(".hero-step, .chapter, .big-question")).forEach((el) => {
+    const note = Object.assign(document.createElement("div"), { className: "note" });
+    const asides = [...el.querySelectorAll(":scope > .aside")]; // these stay below the box
+    note.append(...[...el.childNodes].filter((n) => !asides.includes(n)));
+    const key = KEY_OF[el.dataset.scene];
+    if (key) {
+      const box = Object.assign(document.createElement("div"), { className: `key ${key}`, innerHTML: KEYS[key] });
+      box.setAttribute("aria-label", "Color key");
+      el.append(box);
+    }
+    el.append(note, ...asides);
+  });
 
   const now = blank();    // what is on screen
   const start = blank();  // where this move began
@@ -566,6 +684,7 @@ function makeStory(section) {
   let box = { W: 0, H: 0 };
   let timer = null;
   let finder = null;      // finds the dot under the pointer
+  let flying = false;     // the title page's shoebill is on its way to the chart (see below)
 
   // On the big question, the chart moves to the middle of the screen, grows and fades
   // (CSS: .story.backdrop). Offsets are from the layout, so they ignore the transform.
@@ -584,7 +703,7 @@ function makeStory(section) {
     if (timer) timer.stop();
     const previous = scene;
     oldBack = previous?.back ? { draw: previous.back, alpha: progress } : null;
-    scene = SCENES[name](box);
+    scene = name === "hero" ? SCENES.hero(box) : withMargin(SCENES[name], box);
     finder = null;
     hideTip();
     bubble.classList.remove("on", "open");
@@ -597,8 +716,6 @@ function makeStory(section) {
         if (Number.isNaN(start[k][i])) start[k][i] = scene[k][i];
       }
     }
-    legend.classList.toggle("on", scene.color === 1);
-    legend.classList.toggle("mono", scene.mono === 1);
     placeBackdrop(name === "question");
 
     const move = animate && previous && !calm.matches;
@@ -631,7 +748,7 @@ function makeStory(section) {
   // Lay the facts bubble exactly over the opening photo. CSS shows the facts on hover
   // or keyboard focus; touch screens have no hover, so a tap opens and closes them.
   function showBubble() {
-    const r = scene.r[featured.i] - frameWidth(scene.r[featured.i]);
+    const r = scene.r[featured.i] - heroInset(scene.r[featured.i]);
     bubble.style.left = `${scene.x[featured.i] - r}px`;
     bubble.style.top = `${scene.y[featured.i] - r}px`;
     bubble.style.width = bubble.style.height = `${2 * r}px`;
@@ -694,8 +811,9 @@ function makeStory(section) {
         ctx.beginPath();
         for (const i of list.slice(j, j + 250)) {
           const r = now.r[i];
-          if (r < 0.8) {
-            ctx.rect(now.x[i] - r, now.y[i] - r, 2 * r, 2 * r);
+          if (r < 0.8 || SQUARE_DOTS) {
+            const h = SQUARE_DOTS ? r * 0.9 : r; // a square about as heavy as the circle
+            ctx.rect(now.x[i] - h, now.y[i] - h, 2 * h, 2 * h);
           } else {
             ctx.moveTo(now.x[i] + r, now.y[i]);
             ctx.arc(now.x[i], now.y[i], r, 0, 2 * Math.PI);
@@ -712,10 +830,22 @@ function makeStory(section) {
   function drawFeatured() {
     const i = featured.i;
     const [x, y, r] = [now.x[i], now.y[i], now.r[i]];
-    if (now.a[i] < 0.02) return;
+    if (now.a[i] < 0.02 || (flying && sceneName === "hero")) return; // the flying picture stands in
     ctx.globalAlpha = now.a[i];
+    const art = r > 14 ? pixelArt() : null;
+    if (art) {
+      // A square plate in the status color, with the pixel-art photo fading in over it.
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(art.plate, x - r, y - r, 2 * r, 2 * r);
+      ctx.globalAlpha = now.a[i] * Math.min(1, (r - 14) / 40);
+      ctx.drawImage(art.photo, x - r, y - r, 2 * r, 2 * r);
+      ctx.imageSmoothingEnabled = true;
+      return;
+    }
+    const h = r * 0.9;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    if (SQUARE_DOTS) ctx.rect(x - h, y - h, 2 * h, 2 * h);
+    else ctx.arc(x, y, r, 0, 2 * Math.PI);
     ctx.fillStyle = STATUS[featured.status].color;
     ctx.fill();
     if (r > 14 && photo.complete && photo.naturalWidth) {
@@ -732,8 +862,9 @@ function makeStory(section) {
       ctx.restore();
     } else if (r <= 14) {
       ctx.beginPath();
-      ctx.arc(x, y, r + 2.5, 0, 2 * Math.PI);
-      ctx.strokeStyle = "#121212";
+      if (SQUARE_DOTS) ctx.rect(x - h - 2.5, y - h - 2.5, 2 * h + 5, 2 * h + 5);
+      else ctx.arc(x, y, r + 2.5, 0, 2 * Math.PI);
+      ctx.strokeStyle = token("--ink", "#121212");
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -746,14 +877,12 @@ function makeStory(section) {
     const area = canvas.getBoundingClientRect();
     const mx = event.clientX - area.left;
     const my = event.clientY - area.top;
-    const b = finder.find(mx, my, 12);
-    if (!b) return hideTip();
-    const extra = scene.tip?.(b);
-    tooltip.innerHTML = `<div class="t-name">${esc(b.name)}</div>
-      <div class="t-latin">${esc(b.sci)}</div>
-      ${scene.color ? `<span class="status"><span class="dot ${b.status.toLowerCase()}" style="background:${STATUS[b.status].color}"></span>${STATUS[b.status].name}</span>` : ""}
-      <div class="t-line">${fmtMass(b.mass)} · ${esc(b.habitat)}${b.island ? " · breeds only on islands" : ""}</div>
-      ${extra ? `<div class="t-line">${esc(extra)}</div>` : ""}`;
+    // Scenes made of groups (scene.area) describe the group under the pointer instead.
+    const group = scene.area?.(mx, my);
+    const b = scene.area ? null : finder.find(mx, my, 12);
+    if (!group && !b) return hideTip();
+    if (group) tooltip.innerHTML = group;
+    else showBird(b);
     tooltip.hidden = false;
     const w = tooltip.offsetWidth;
     const h = tooltip.offsetHeight;
@@ -762,9 +891,78 @@ function makeStory(section) {
     tooltip.style.left = `${Math.max(0, Math.min(area.width - w, x))}px`;
     tooltip.style.top = `${Math.max(0, y)}px`;
   }
+  function showBird(b) {
+    const extra = scene.tip?.(b);
+    tooltip.innerHTML = `<div class="t-name">${esc(b.name)}</div>
+      <div class="t-latin">${esc(b.sci)}</div>
+      ${scene.color ? `<span class="status"><span class="dot ${b.status.toLowerCase()}" style="background:${STATUS[b.status].color}"></span>${STATUS[b.status].name}</span>` : ""}
+      <div class="t-line">${fmtMass(b.mass)} · ${esc(b.habitat)}${b.island ? " · breeds only on islands" : ""}</div>
+      ${extra ? `<div class="t-line">${esc(extra)}</div>` : ""}`;
+  }
   canvas.addEventListener("pointermove", showTip);
   canvas.addEventListener("pointerdown", showTip);
   canvas.addEventListener("pointerleave", hideTip);
+
+  // ---------- the title page's shoebill ----------
+  // The title page shows the shoebill too. Scrolling from there to the bird's page flies
+  // that picture to the bird's spot in the chart. The move follows the scroll position,
+  // so scrolling back up flies it home; the chart's own copy stays hidden until it lands.
+  const titleArt = document.querySelector(".title-art canvas");
+  function paintTitleArt() {
+    if (!titleArt || !photo.complete || !photo.naturalWidth) return;
+    const c = titleArt.getContext("2d");
+    const art = pixelArt();
+    if (art) {
+      titleArt.width = titleArt.height = art.plate.width;
+      c.drawImage(art.plate, 0, 0);
+      c.drawImage(art.photo, 0, 0);
+    } else {
+      const side = Math.min(photo.naturalWidth, photo.naturalHeight);
+      titleArt.width = titleArt.height = 800;
+      c.drawImage(photo, (photo.naturalWidth - side) / 2, (photo.naturalHeight - side) * PHOTO_FOCUS, side, side, 0, 0, 800, 800);
+      titleArt.style.imageRendering = "auto";
+    }
+    fly();
+  }
+  function fly() {
+    if (!titleArt || !scene) return;
+    const end = section.offsetTop; // the scroll position of the bird's page
+    // Within 2px counts as landed: with display scaling, scrolling can stop a fraction short.
+    const p = end > 0 && end - window.scrollY > 2 ? Math.min(1, Math.max(0, window.scrollY / end)) : 1;
+    const was = flying;
+    flying = sceneName === "hero" && p > 0 && p < 1;
+    if (!flying) {
+      titleArt.style.transform = "";
+      titleArt.style.borderRadius = "";
+      titleArt.style.visibility = p >= 1 && sceneName === "hero" ? "hidden" : "";
+    } else {
+      const slot = titleArt.parentElement.getBoundingClientRect();
+      const here = { x: slot.left + titleArt.offsetLeft, y: slot.top + titleArt.offsetTop }; // now, unmoved
+      const home = { x: here.x, y: here.y + window.scrollY, w: titleArt.offsetWidth };      // with the page at the top
+      const area = stage.getBoundingClientRect();
+      const r = scene.r[featured.i];
+      const spot = { x: area.left + scene.x[featured.i] - r, y: scene.y[featured.i] - r, w: 2 * r }; // once the bird's page is up
+      const mix = (a, b) => a + (b - a) * p;
+      titleArt.style.visibility = "";
+      titleArt.style.transform = `translate(${mix(home.x, spot.x) - here.x}px, ${mix(home.y, spot.y) - here.y}px) scale(${mix(home.w, spot.w) / home.w})`;
+      if (!HERO_PIXELS) titleArt.style.borderRadius = `${p * 50}%`; // the plain look ends in a circle
+    }
+    section.classList.toggle("flying", flying);
+    titleArt.parentElement.classList.toggle("empty", flying || (p >= 1 && sceneName === "hero")); // its box fades while it's away
+    if (flying !== was) draw();
+  }
+  photo.addEventListener("load", paintTitleArt);
+  let flyQueued = false;
+  window.addEventListener("scroll", () => {
+    if (flyQueued) return;
+    flyQueued = true;
+    requestAnimationFrame(() => { flyQueued = false; fly(); });
+  }, { passive: true });
+  // "Start the story" slides down to the bird's page, so the picture flies there.
+  document.getElementById("start-story")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    window.scrollTo({ top: section.offsetTop, behavior: calm.matches ? "instant" : "smooth" });
+  });
 
   // ---------- scrolling & resizing ----------
   // A step takes over when it crosses a line: just past the middle of the screen, or,
@@ -775,6 +973,7 @@ function makeStory(section) {
     watcher = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
+        if (document.documentElement.classList.contains("gliding")) continue; // flying past on the way to the atlas
         steps.forEach((step) => step.classList.toggle("active", step === entry.target));
         if (entry.target.dataset.scene !== sceneName) go(entry.target.dataset.scene);
       }
@@ -793,13 +992,10 @@ function makeStory(section) {
     canvas.height = Math.round(H * dpr);
     notes.attr("viewBox", [0, 0, W, H]);
     go(sceneName, false);
+    paintTitleArt();
   }).observe(stage);
   photo.addEventListener("load", () => scene && draw());
 
-  legend.innerHTML = LIVING.map((k) =>
-    `<span class="item"><span class="dot ${k.toLowerCase()}" style="background:${STATUS[k].color}"></span>${STATUS[k].name}</span>`).join("")
-    + `<span class="item two"><span class="dot" style="background:${MONO.threatened}"></span>Threatened (vulnerable, endangered or critically endangered)</span>`
-    + `<span class="item two"><span class="dot" style="background:${MONO.other}"></span>Not threatened</span>`;
   steps[0].classList.add("active");
   section.classList.add("ready");
   watch();

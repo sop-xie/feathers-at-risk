@@ -6,10 +6,12 @@
   <title>Feathers at Risk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/profile.css">
   <link rel="stylesheet" href="css/story.css">
+  <!-- The pixel "olive handheld" theme. Remove this line to go back to the plain look. -->
+  <link rel="stylesheet" href="css/theme.css">
   <script type="module" src="js/atlas.js"></script>
   <script type="module" src="js/story.js"></script>
   <script type="module" src="js/pager.js"></script>
@@ -18,9 +20,16 @@
 <main>
   <!-- THE TITLE PAGE -->
   <header class="title-page">
-    <h1>Feathers at Risk</h1>
-    <p class="dek">Can a bird's traits determine its extinction risk?</p>
-    <p class="skip"><a href="#atlas-intro">Skip scrolling, straight to interactive visual</a></p>
+    <div class="title-text">
+      <h1>Feathers at Risk</h1>
+      <p class="dek">Can a bird's traits determine its extinction risk?</p>
+      <ul class="menu">
+        <li><a href="#story" id="start-story">Start the story</a></li>
+        <li><a href="#atlas-intro">Skip to the atlas</a></li>
+      </ul>
+    </div>
+    <!-- The shoebill. As you scroll down, story.js flies this picture to its spot on the next page. -->
+    <div class="title-art" aria-hidden="true"><canvas></canvas></div>
     <p class="cue">Scroll <span aria-hidden="true">↓</span></p>
   </header>
 
@@ -44,13 +53,19 @@
           <p class="credit">Population: <a href="https://www.birdlife.org/birds/shoebill/">BirdLife</a> · Photo: <a href="https://commons.wikimedia.org/wiki/File:Balaeniceps_rex_qtl2.jpg">Quartl</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></p>
         </div>
       </div>
-      <div class="story-legend"></div>
       <div class="tooltip" hidden></div>
     </div>
     <div class="story-steps">
       <div class="step hero-step" data-scene="hero">
         <p class="lead">Here’s our favorite bird:</p>
         <h2 class="bird-name">The <br>Shoebill</h2>
+        <!-- trait risk: the share threatened among species with as many high-risk traits as the shoebill -->
+        <dl class="statline">
+          <div><dt>Status</dt><dd>Vulnerable</dd></div>
+          <div><dt>Left</dt><dd>3,300–5,300 adults</dd></div>
+          <div><dt>Weight</dt><dd data-stat="featuredMass">5.9 kg</dd></div>
+          <div><dt>Trait risk</dt><dd><span class="blocks" data-blocks="featuredRisk"></span> <span data-stat="featuredRisk">31%</span></dd></div>
+        </dl>
       </div>
       <div class="step" data-scene="crowd">
         <h2>It’s one species among <b data-stat="living">10,922</b>.</h2>
@@ -63,48 +78,53 @@
       </div>
       <div class="step" data-scene="families">
         <h2>And the danger isn’t spread evenly.</h2>
-        <p>Now each circle is a family of related birds, with its threatened species in red. Some families are full of red: <b data-stat="albatross">68%</b> of albatross species are threatened, and <b data-stat="penguin">50%</b> of penguins.</p>
+        <p>Now <mark>each circle is a family of related birds</mark>, with its threatened species in red. Some families are full of red: <b data-stat="albatross">68%</b> of albatross species are threatened, and <b data-stat="penguin">50%</b> of penguins.</p>
         <p>Others are untouched. <b data-stat="safeFamilies">34</b> of these <b data-stat="families">156</b> families have no threatened species at all.</p>
         <p class="how">Families with fewer than 5 species are left out, including the shoebill’s: it’s the only species in its family.</p>
       </div>
       <!-- A full-screen question: the chart grows, moves to the middle and fades behind it. -->
       <div class="step big-question" data-scene="question">
-        <h2><span class="but">But</span> is it the family, or the traits?</h2>
+        <h2><span class="but">But</span> are they at risk because of their family, or their traits?</h2>
         <p>Close relatives share their traits as well as their risk. So a chart that says “big birds are threatened” might really be saying “a few big-bird families are threatened.”</p>
-        <p>Let’s try to tell the two apart.</p>
+        <p>Let’s try to tell the two apart!</p>
       </div>
       <!-- A chapter break: covers the chart, which keeps the previous scene until the next step. -->
       <div class="step chapter" data-scene="question">
-        <h2>Explore traits</h2>
+        <h2>Let’s explore traits</h2>
         <p class="skip">Short on time? <a href="#atlas-intro">Skip to the atlas.</a></p>
         <p class="cue">Scroll <span aria-hidden="true">↓</span></p>
       </div>
       <div class="step" data-scene="habitat">
         <h2>Seabirds are in the most trouble.</h2>
         <p><b data-stat="sea">41%</b> of species that live mainly at sea are threatened, <b data-stat="seaTimes">3.5</b> times the rate for all birds.</p>
-        <p><span class="but">But</span> about half of them, <b data-stat="seaTwo">118</b> of <b data-stat="seaN">235</b>, come from just two families: albatrosses, and petrels and shearwaters. Is the risk about the sea, or about those families?</p>
-        <p class="how">How to read this: every column is stretched to the same height, so dots are bigger in smaller groups. The height of the bright part, up to the black line, is the share threatened.</p>
+        <p><span class="but">But</span> about half of them, <b data-stat="seaTwo">118</b> of <b data-stat="seaN">235</b>, come from just two families: albatrosses, and petrels and shearwaters. <mark>Is the risk about the sea, or about those families?</mark></p>
+        <details class="aside">
+          <summary>Why are some pixels bigger than others?</summary>
+          <p>Every column is stretched to the same height, so the columns show the <b>proportion</b> of species that are threatened, not how many species there are. A smaller group has fewer species to fill its column, so each pixel is bigger. The height of the bright part, up to the black line, is the share threatened.</p>
+        </details>
       </div>
       <div class="step" data-scene="mass">
         <h2>Bigger birds are threatened more often.</h2>
         <p>Risk rises with every step up in weight, from <b data-stat="tiny">7%</b> of species under 10 grams to <b data-stat="giant">42%</b> of the <b data-stat="giantN">64</b> species that weigh 5 kilograms or more. At <b data-stat="featuredMass">5.9 kg</b>, the shoebill is one of them.</p>
-        <p>It looks like a simple rule: the bigger the bird, the bigger the danger.</p>
-      </div>
-      <div class="step" data-scene="massFamilies">
-        <h2>Comparing weight within families:<f/h2>
-        <p>If the size of the bird mattered as much as it seemed to, the threatened species would usually be the heavier ones.</p>
-        <p>There are <b data-stat="massYes">52</b> of <b data-stat="massAll">89</b> families where the threatened species are heavier, <mark>which is not a very significant result.</mark></p>
-        <p class="how">Includes families with at least three threatened and three other species, and compares their median weights. Families with more species come first.</p>
       </div>
       <div class="step" data-scene="island">
         <h2>Now try islands.</h2>
         <p>Some birds breed only on islands. <b data-stat="island">23%</b> of these species are threatened, compared with <b data-stat="mainland">8%</b> of all other birds.</p>
-        <p>Is this just a few unlucky families again?</p>
+        <p><span class="but">But</span> each of these traits runs in families. <mark>So is it the trait, or the family?</mark></p>
+      </div>
+      <div class="step chapter" data-scene="question">
+        <h2>Let’s explore families</h2>
+        <p class="cue">Scroll <span aria-hidden="true">↓</span></p>
+      </div>
+      <div class="step" data-scene="massFamilies">
+        <h2>Size <em class="look">looks</em> risky. Often, it’s the family.</h2>
+        <p>Here are three families. Each square is one species, lined up from lightest (left) to heaviest (right). If size mattered, the red and orange would bunch up on the right.</p>
+        <p>These are just three families, so we checked all <b data-stat="massAll">89</b>. Threatened species are heavier in only <b data-stat="massYes">52</b>, barely more than half. Across all birds, size looks like the danger. But compare close relatives, and <mark>the family, not the weight, usually carries the risk.</mark></p>
       </div>
       <div class="step" data-scene="islandFamilies">
         <h2>This time, the pattern holds.</h2>
-        <p>In <b data-stat="islandYes">68</b> of <b data-stat="islandAll">82</b> families, island-only breeders are threatened more often than their relatives. They’re threatened less often in <b data-stat="islandLess">9</b>, and the other <b data-stat="islandTie">5</b> have no threatened species.</p>
-        <p>Take rails and crakes: <b data-stat="railIsland">51%</b> of their island-only species are threatened, compared with <b data-stat="railOther">10%</b> of the rest.</p>
+        <p>Same three families, now split by where they breed: everywhere else on the left, islands only on the right.</p>
+        <p>In all three, island-only species are threatened far more often. Across all <b data-stat="islandAll">82</b> families we checked, that’s true in <b data-stat="islandYes">68</b>. <mark>Unlike size, islands raise the risk even among close relatives.</mark></p>
         <p class="how">Includes families with at least three island-only and three other species.</p>
       </div>
       <div class="step" data-scene="stack">

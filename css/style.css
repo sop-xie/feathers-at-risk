@@ -15,6 +15,22 @@
   --en: #d9533f;
   --cr: #9b1b1b;
   --ex: #5c5c5c;
+
+  /* Canvas and chart colors the scripts read (story.js, atlas.js). theme.css overrides them. */
+  --dot-neutral: #bdbab2;  /* story dots before their status is revealed */
+  --mono-threat: #d9533f;  /* two-color scenes */
+  --mono-other: #d3d0c8;
+  --well: #f5f4f0; --well-line: #e3e0d8;      /* family-grid circles */
+  --camp-fill: #faf9f6; --camp-line: #cfcdc6; /* within-family comparison circles */
+  --shade-low: #1d7a60;    /* atlas: groups with no threatened species */
+  --shade-empty: #c9c7c0;  /* atlas: groups with no living species */
+  --ex-light: #9a9a9a;
+  --dot-shape: circle;     /* story dots: circle or square */
+  --faded: .28;            /* opacity of non-threatened dots in the share-threatened charts */
+  --hero-pixels: 0;        /* > 0: the shoebill photo is drawn as pixel art this many pixels across */
+  --hero-levels: 0;        /* > 0: pixel art keeps the photo's colors, cut to this many levels per channel */
+  --hero-align: center;    /* the bird's page: center, or right (beside the stat box) */
+  --hero-scale: .42;       /* with right: the picture's half-width, as a share of the chart height */
 }
 
 * { box-sizing: border-box; }
