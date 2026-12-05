@@ -10,6 +10,7 @@ const CRACKS = 8, DROP = 6; // the egg sits DROP pixels down, so its top can lif
 const CRACK = [[1, 17], [4, 14], [7, 18], [9, 14], [12, 18], [14, 14], [17, 18], [19, 14], [22, 17]]; // 8 pieces, left to right
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let cracks = 0, audio = null;
+const CLUES = ["Crack.", "It moved.", "Crack!", "Something knocked back.", "Crack.", "It's getting louder.", "CRACK."];
 
 const crackY = (x) => { // the crack's height at column x
   for (let i = 1; i < CRACK.length; i++) {
@@ -73,7 +74,7 @@ egg.addEventListener("click", () => {
   cracks++;
   crackSound(cracks); draw();
   egg.classList.remove("shake"); void egg.offsetWidth; egg.classList.add("shake");
-  status.textContent = cracks < CRACKS ? `Crack ${cracks} of ${CRACKS}` : "It hatched!";
+  status.textContent = cracks < CRACKS ? CLUES[cracks - 1] : "It hatched!"; // never says how many clicks are left
   if (cracks === CRACKS) { egg.setAttribute("aria-label", "A hatched shoebill egg. Play Shoebill Swamp"); setTimeout(openGame, 900); }
 });
 draw();

@@ -23,7 +23,7 @@
   <div class="handheld">
     <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp: two side-scrolling platform levels, a top-down street fight, then a first-person escape through the dark"></canvas>
   </div>
-  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · in the city: arrows move, <kbd>Z</kbd> spit · in the dark: <kbd>↑</kbd> <kbd>↓</kbd> walk, <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
+  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · in the city: arrows move, <kbd>Z</kbd> spit · in the dark: <kbd>↑</kbd> <kbd>↓</kbd> walk, <kbd>←</kbd> <kbd>→</kbd> turn, <kbd>1</kbd>–<kbd>3</kbd> / <kbd>Q</kbd> beak · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
 
 <script>
@@ -711,11 +711,12 @@ const hctx = hi.getContext('2d'), himg = hctx.createImageData(FW, FH), hbuf = ne
 const zbuf = new Float32Array(FW), VIG = new Float32Array(FW * FH), GRAIN = new Int8Array(65536);
 for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const dx = (x - FW / 2) / (FW / 2), dy = (y - FH * .55) / (FH / 2); VIG[y * FW + x] = Math.max(.08, 1 - (dx * dx + dy * dy) * .5); }
 for (let i = 0; i < GRAIN.length; i++) GRAIN[i] = (Math.random() - .5) * 16; // film grain
-// 1 concrete, 2 rusted steel, 3 old tile, 4 the way out; S start, h a Hollow, L a hanging lamp, f a lungfish (heals), c checkpoint
+// 1 concrete, 2 rusted steel, 3 old tile, 4 the way out; S start, h a Hollow, L a hanging lamp, f a lungfish (heals), c checkpoint,
+// g the scatter gland, r the bile-jet gland (beak upgrades)
 const FMAP = [
   '11111111111111111111',
   '1S..1.....h1...L..h1',
-  '1...1.L....1.......1',
+  '1...1.L..g.1.......1',
   '1L..1......1..222..1',
   '1...111.1111..2f2..1',
   '1............L2.2..1',
@@ -725,7 +726,7 @@ const FMAP = [
   '3..3.3...3.33..1.h.1',
   '3.f..3h..3.3L.....L1',
   '3333.333.3.3..11.111',
-  '2...........3.h1...1',
+  '2.....r.....3.h1...1',
   '2.L.2222222.3331.f.1',
   '2...2..h.......L...1',
   '22.22.....2.22222.21',
@@ -733,10 +734,15 @@ const FMAP = [
   '2.h.2.....2.2...2..2',
   '2...222.222...h....4',
   '22222222222222222222'];
+const GUNS = [ // what the beak can do: tap Z for spit and scatter, hold Z for the jet
+  { name: 'SPIT', cool: 22, n: 1, spread: 0, v: .16, life: 60, size: .1, kick: 8 },
+  { name: 'SCATTER', cool: 46, n: 6, spread: .28, v: .19, life: 18, size: .07, kick: 15 },
+  { name: 'BILE JET', cool: 7, n: 1, spread: .05, v: .24, life: 38, size: .06, kick: 3, hold: true },
+];
 const MW = 20, MH = 20, LM = new Float32Array(80 * 80); // LM: the lamps' light, 4 samples per tile
 const fgrid = new Uint8Array(MW * MH);
 let ftex = null, fspr = null, BILL = null, BILLSH = null, REDV = null;
-let hollows = [], orbs = [], fspits = [], flamps = [], fcheck = null, fstart = null, flick = 1, flickT = 0, fpsOn = false;
+let hollows = [], orbs = [], fspits = [], flamps = [], fguns = [], stalk = null, stalkT = 0, fmsg = null, fcheck = null, fstart = null, flick = 1, flickT = 0, fpsOn = false;
 const wallAt = (x, y) => { const c = Math.floor(x), r = Math.floor(y); return c < 0 || r < 0 || c >= MW || r >= MH ? 1 : fgrid[r * MW + c]; };
 const lmAt = (x, y) => { const lx = (x * 4) | 0, ly = (y * 4) | 0; return lx >= 0 && ly >= 0 && lx < 80 && ly < 80 ? LM[ly * 80 + lx] : 0; };
 function sight(ax, ay, bx, by) { // nothing solid between two points
@@ -879,6 +885,29 @@ function hollowPaint(reach) { // the Hollow: a gaunt figure in a long coat and a
   };
 }
 const isLens = (r, g, b) => r > 150 && g < 120 && b < 110;
+function glandPaint(lit, dark) { // a glistening sac, veined and glowing from inside: eat it and the beak learns a new trick
+  return (g, R) => {
+    const b = g.createRadialGradient(7, 10, 1, 8, 12, 8); b.addColorStop(0, lit); b.addColorStop(.6, dark); b.addColorStop(1, '#2a1608');
+    g.fillStyle = b; g.beginPath(); g.ellipse(8, 12, 6.5, 7.5, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(60,10,10,.7)'; g.lineWidth = .7;
+    for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(8, 5); g.quadraticCurveTo(3 + R() * 10, 10, 2 + R() * 12, 18); g.stroke(); }
+    g.fillStyle = '#3a2418'; g.fillRect(6, 3, 4, 3);
+  };
+}
+function stalkPaint(f) { // the thing that comes from behind: a shadow walking on all fours, bent backwards, its head hanging upside down
+  return g => {
+    g.strokeStyle = '#060606'; g.fillStyle = '#060606'; g.lineCap = 'round';
+    g.lineWidth = 7; g.beginPath(); g.moveTo(14, 20); g.quadraticCurveTo(32, -2, 50, 18); g.stroke(); // the spine, arched the wrong way
+    g.lineWidth = 2.2;
+    const legs = f ? [[14, 20, 4, 10, 8, 40], [18, 18, 26, 8, 22, 40], [50, 18, 60, 8, 56, 40], [46, 16, 38, 6, 42, 40]]
+                   : [[14, 20, 2, 12, 10, 40], [18, 18, 28, 10, 20, 40], [50, 18, 62, 10, 54, 40], [46, 16, 36, 8, 44, 40]];
+    for (const [x0, y0, kx, ky, x1, y1] of legs) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(kx, ky); g.lineTo(x1, y1); g.stroke(); } // knees bending back
+    g.beginPath(); g.ellipse(12, 29, 5, 6.5, .3, 0, 7); g.fill(); // the head, hanging upside down under the body
+    g.lineWidth = 3; g.beginPath(); g.moveTo(14, 20); g.lineTo(12, 25); g.stroke();
+    g.fillStyle = '#d8d6c8'; g.fillRect(9, 31, 2, 1.5); g.fillRect(13, 32, 2, 1.5); // two pale eyes, below the mouth
+    g.fillStyle = '#3a0a0a'; g.fillRect(10, 26, 4, 1);
+  };
+}
 function fpsAssets() {
   if (ftex) return;
   ftex = [null, concreteTex(1), steelTex(2), tileTex(3), doorTex()]; ftex.floor = floorTex(); ftex.ceil = ceilTex();
@@ -889,6 +918,8 @@ function fpsAssets() {
     fish: spriteTex(32, 12, g => { g.fillStyle = '#3e3e22'; g.beginPath(); g.ellipse(15, 7, 14, 3.6, 0, 0, 7); g.fill(); g.fillStyle = '#6a6638'; g.beginPath(); g.ellipse(13, 8.6, 10, 1.4, 0, 0, 7); g.fill();
       g.fillStyle = '#2a2a16'; g.beginPath(); g.moveTo(28, 7); g.lineTo(32, 3); g.lineTo(32, 11); g.fill(); g.fillStyle = '#d8d0a0'; g.fillRect(4, 6, 1, 1); }, () => false),
     orb: spriteTex(16, 16, g => { const b = g.createRadialGradient(8, 8, .5, 8, 8, 7.5); b.addColorStop(0, '#f4ffd8'); b.addColorStop(.45, '#a8e848'); b.addColorStop(1, 'rgba(60,110,20,0)'); g.fillStyle = b; g.fillRect(0, 0, 16, 16); }, () => true),
+    gland1: spriteTex(16, 20, glandPaint('#ffd27a', '#c86a10'), r => r > 220), gland2: spriteTex(16, 20, glandPaint('#e4ff9a', '#4a9a10'), (r, g) => g > 220),
+    stalk: [stalkPaint(0), stalkPaint(1)].map(f => spriteTex(64, 40, f, r => r > 150)),
     spit: spriteTex(12, 12, g => { const b = g.createRadialGradient(5, 5, .5, 6, 6, 5.5); b.addColorStop(0, '#ffffff'); b.addColorStop(.6, '#b8d4e4'); b.addColorStop(1, 'rgba(120,150,170,0)'); g.fillStyle = b; g.fillRect(0, 0, 12, 12); }, () => true),
   };
   BILL = document.createElement('canvas'); BILL.width = 320; BILL.height = 150; // your own bill: broad, horn-grey, hooked at the tip
@@ -912,14 +943,15 @@ function fpsAssets() {
 }
 function fpsLoad() { // reads the map; lights it once
   fpsAssets();
-  hollows = []; flamps = []; fish.length = 0;
+  hollows = []; flamps = []; fguns = []; fish.length = 0; p.guns = [true, false, false]; p.gun = 0;
   FMAP.forEach((row, y) => [...row].forEach((ch, x) => {
     const cx = x + .5, cy = y + .5;
     fgrid[y * MW + x] = '1234'.includes(ch) ? +ch : 0;
     if (ch === 'S') fstart = { x: cx, y: cy, a: 0 };
-    if (ch === 'h') hollows.push({ hx: cx, hy: cy, x: cx, y: cy, hp: 3, st: 'idle', t: 0, cool: 0, shot: 120 + Math.random() * 120, flash: 0, dead: 0 });
+    if (ch === 'h') hollows.push({ hx: cx, hy: cy, x: cx, y: cy, hp: 3, st: 'idle', t: 0, cool: 0, shot: 120 + Math.random() * 120, flash: 0, dead: 0, breath: Math.random() * 200 });
     if (ch === 'L') flamps.push({ x: cx, y: cy });
     if (ch === 'f') fish.push({ x: cx, y: cy, got: false });
+    if (ch === 'g' || ch === 'r') fguns.push({ x: cx, y: cy, w: ch === 'g' ? 1 : 2, got: false });
     if (ch === 'c') { fcheck = { x: cx, y: cy, a: 0, on: false }; flamps.push({ x: cx, y: cy }); }
   }));
   const ex = 18.5, ey = 18.5; // the light from the door out
@@ -976,7 +1008,9 @@ function render3d() {
     spr.push({ x: e.x, y: e.y, T: e.st === 'reach' && !e.dead ? fspr.reach : fspr.hollow, h: .98 * (1 - k * .78), z: 0, flash: e.flash, dim: e.dead ? .5 : 1 });
   }
   for (const o of orbs) spr.push({ x: o.x, y: o.y, T: fspr.orb, h: .2, z: .38 });
-  for (const s of fspits) spr.push({ x: s.x, y: s.y, T: fspr.spit, h: .1, z: .36 });
+  for (const s of fspits) spr.push({ x: s.x, y: s.y, T: fspr.spit, h: s.size, z: .36 });
+  for (const g of fguns) if (!g.got) spr.push({ x: g.x, y: g.y, T: g.w === 1 ? fspr.gland1 : fspr.gland2, h: .2, z: .05 + Math.sin(t * .06) * .03 });
+  if (stalk) { const k = stalk.dead ? Math.min(1, stalk.dead / 30) : 0; spr.push({ x: stalk.x, y: stalk.y, T: fspr.stalk[(stalk.step * 6 | 0) & 1], h: .62 * (1 - k * .85), z: 0, flash: stalk.flash }); }
   const inv = 1 / (pX * dY - dX * pY);
   for (const s of spr) { const sx = s.x - p.x, sy = s.y - p.y; s.tX = inv * (dY * sx - dX * sy); s.tY = inv * (-pY * sx + pX * sy); }
   spr.sort((a, b) => b.tY - a.tY);
@@ -1000,6 +1034,11 @@ function render3d() {
   const amb = Math.min(1, fl * .7 + lmAt(p.x, p.y) * fl * .6), bx = FW / 2 - 160 + Math.sin(p.bob) * 5;
   const by = FH - 108 + Math.abs(Math.cos(p.bob)) * 5 - (p.kick > 0 ? p.kick * 1.6 : 0) + (1 - ez / .5) * 160;
   hctx.drawImage(BILL, bx, by); hctx.globalAlpha = Math.max(0, .88 - amb * .75); hctx.drawImage(BILLSH, bx, by); hctx.globalAlpha = 1;
+  const G = GUNS[p.gun || 0];
+  if (p.kick > G.kick - 4) { // spray leaving the tip of the bill, wider for the scatter
+    hctx.fillStyle = p.gun === 2 ? 'rgba(200,240,140,.65)' : 'rgba(225,238,248,.7)';
+    for (let k = 0; k < G.n * 4; k++) { const sx = FW / 2 + (Math.random() - .5) * (12 + G.spread * 260), sy = by + 6 - Math.random() * (20 + G.spread * 60); hctx.beginPath(); hctx.arc(sx, sy, 1 + Math.random() * 2.2, 0, 7); hctx.fill(); }
+  }
   const red = (p.hurtT || 0) / 30 * .8 + (p.hp <= 2 && state === 'play' ? .25 + .12 * Math.sin(t * .1) : 0) + (state !== 'play' ? .5 : 0);
   if (red > 0) { hctx.globalAlpha = Math.min(1, red); hctx.drawImage(REDV, 0, 0); hctx.globalAlpha = 1; }
   if (state === 'dying' || state === 'dead' || state === 'over') { hctx.fillStyle = `rgba(0,0,0,${state === 'dying' ? .7 - dyingT / 72 : .72})`; hctx.fillRect(0, 0, FW, FH); }
@@ -1021,13 +1060,28 @@ function fpsStep() {
     const v = mv * .05; fmove(p, Math.cos(p.a) * v, Math.sin(p.a) * v, .22); p.bob += .14;
     if ((p.walk += Math.abs(v)) > .62) { p.walk = 0; play(footstep); }
   }
-  if (pressed.jump && !p.cool) { // spit
-    fspits.push({ x: p.x + Math.cos(p.a) * .3, y: p.y + Math.sin(p.a) * .3, vx: Math.cos(p.a) * .16, vy: Math.sin(p.a) * .16, life: 60 });
-    p.cool = 22; p.kick = 8; play(spitSnd);
+  [['w1', 0], ['w2', 1], ['w3', 2]].forEach(([k, i]) => { if (pressed[k] && p.guns[i] && p.gun !== i) { p.gun = i; play(squish); } });
+  if (pressed.swap) { do p.gun = (p.gun + 1) % 3; while (!p.guns[p.gun]); play(squish); }
+  const G = GUNS[p.gun];
+  if ((pressed.jump || G.hold && keys.jump) && !p.cool) { // spit, in whatever way the beak has learned
+    for (let k = 0; k < G.n; k++) {
+      const a = p.a + (G.n > 1 ? (k / (G.n - 1) - .5) * G.spread * 2 : 0) + (Math.random() - .5) * G.spread * (G.n > 1 ? .5 : 1);
+      fspits.push({ x: p.x + Math.cos(p.a) * .3, y: p.y + Math.sin(p.a) * .3, vx: Math.cos(a) * G.v, vy: Math.sin(a) * G.v, life: G.life + (Math.random() * 4 | 0), size: G.size });
+    }
+    p.cool = G.cool; p.kick = G.kick; play([spitSnd, scatterSnd, jetSnd][p.gun]);
+  }
+  if (fmsg && --fmsg.t <= 0) fmsg = null;
+  for (const g of fguns) if (!g.got && Math.hypot(g.x - p.x, g.y - p.y) < .5) {
+    g.got = true; p.guns[g.w] = true; p.gun = g.w; play(gulp); play(squish);
+    fmsg = { s: GUNS[g.w].name + '!', s2: g.w === 1 ? 'TAP Z: A WIDE BLAST' : 'HOLD Z: A STREAM', s3: '1 2 3 OR Q: SWITCH', t: 200 };
   }
   for (const s of fspits) {
     s.x += s.vx; s.y += s.vy; s.life--;
-    if (wallAt(s.x, s.y)) { s.life = 0; play(splat4); continue; }
+    if (wallAt(s.x, s.y)) { s.life = 0; if (Math.random() < .5) play(splat4); continue; }
+    if (stalk && !stalk.dead && s.life && Math.hypot(stalk.x - s.x, stalk.y - s.y) < .42) {
+      s.life = 0; stalk.flash = 6; fmove(stalk, s.vx * 2, s.vy * 2, .2);
+      if (--stalk.hp <= 0) { stalk.dead = 1; play(at => stalkDie(at, ...placed(stalk.x, stalk.y))); } else play(splat4);
+    }
     for (const e of hollows) if (!e.dead && s.life && Math.hypot(e.x - s.x, e.y - s.y) < .38) {
       s.life = 0; e.flash = 6; if (e.st === 'idle') { e.st = 'chase'; play(groan); } fmove(e, s.vx * 1.5, s.vy * 1.5, .25);
       if (--e.hp <= 0) { e.dead = 1; play(hollowDie); } else play(splat4);
@@ -1038,6 +1092,10 @@ function fpsStep() {
     if (e.dead) { if (e.dead < 60) e.dead++; continue; }
     if (e.flash) e.flash--;
     const ex = p.x - e.x, ey = p.y - e.y, d = Math.hypot(ex, ey) || 1, see = d < 9 && sight(e.x, e.y, p.x, p.y);
+    if (--e.breath <= 0) { // you can hear them before you see them: slow breaths through the mask, louder and quicker once they're after you
+      e.breath = e.st === 'idle' ? 170 + Math.random() * 80 : 80 + Math.random() * 40;
+      if (d < 8) play(at => breath(at, ...placed(e.x, e.y)));
+    }
     if (e.st === 'idle') { if (see) { e.st = 'chase'; play(groan); } continue; }
     if (e.st === 'reach') { // arms up, then the swipe
       if (--e.t === 10 && d < 1.3) fpsHurt('TAKEN');
@@ -1055,6 +1113,7 @@ function fpsStep() {
     else if (Math.hypot(o.x - p.x, o.y - p.y) < .3) { o.life = 0; fpsHurt('BURNED BY BILE'); }
   }
   orbs = orbs.filter(o => o.life > 0);
+  stalkStep();
   for (const f of fish) if (!f.got && Math.hypot(f.x - p.x, f.y - p.y) < .45) { f.got = true; p.hp = Math.min(5, p.hp + 1); play(gulp); }
   if (fcheck && !fcheck.on && Math.hypot(fcheck.x - p.x, fcheck.y - p.y) < .6) { fcheck.on = true; play(clunk); }
   if (state === 'play' && Math.hypot(18.5 - p.x, 18.5 - p.y) < .75) { // reached the door out
@@ -1062,11 +1121,37 @@ function fpsStep() {
     state = level < LEVELS.length - 1 ? 'clear' : 'win';
   }
 }
+function stalkStep() { // every half a minute or so, something comes running at you from behind
+  if (!stalk) {
+    if (state !== 'play' || --stalkT > 0) return;
+    stalkT = 120; // no room behind you: try again in a bit
+    for (const r of [7, 6, 5, 4.5]) {
+      const x = p.x - Math.cos(p.a) * r, y = p.y - Math.sin(p.a) * r;
+      if (!wallAt(x, y) && sight(x, y, p.x, p.y) && Math.hypot(18.5 - x, 18.5 - y) > 3) {
+        stalk = { x, y, hp: 2, step: 0, flash: 0, dead: 0, stuck: 0 }; stalkT = 1800 + Math.random() * 900;
+        play(at => chitter(at, ...placed(x, y))); break;
+      }
+    }
+    return;
+  }
+  const s = stalk;
+  if (s.flash) s.flash--;
+  if (s.dead) { if (++s.dead > 45) stalk = null; return; }
+  const ex = p.x - s.x, ey = p.y - s.y, d = Math.hypot(ex, ey) || 1, ox = s.x, oy = s.y;
+  fmove(s, ex / d * .05, ey / d * .05, .2);
+  s.stuck = Math.hypot(s.x - ox, s.y - oy) < .01 ? s.stuck + 1 : 0;
+  if ((s.step += .05) > .32) { s.step = 0; play(at => stomp(at, ...placed(s.x, s.y))); } // fast, heavy, from behind
+  if (s.stuck > 30) { stalk = null; return; } // lost you round a corner: gone back into the dark
+  if (d < .45) { // it got you: two hits' worth
+    play(at => shriek(at, 0, 1, 0));
+    if (p.hp > 1 && !p.inv) p.hp--; p.inv = 0; fpsHurt('DRAGGED INTO THE DARK'); stalk = null;
+  }
+}
 function fpsSpawn() {
   const at = fcheck && fcheck.on ? fcheck : fstart;
   Object.assign(p, { x: at.x, y: at.y, a: at.a, ez: .5, hp: 5, inv: 60, hurtT: 0, cool: 0, kick: 0, bob: 0, walk: 0 });
   for (const e of hollows) if (!e.dead) Object.assign(e, { x: e.hx, y: e.hy, hp: 3, st: 'idle', t: 0, cool: 0, flash: 0 }); // the dead stay down
-  orbs = []; fspits = [];
+  orbs = []; fspits = []; stalk = null; stalkT = 1200 + Math.random() * 600; fmsg = null;
 }
 function drawFps() {
   fpsOn = true;
@@ -1075,7 +1160,12 @@ function drawFps() {
   render3d();
   drawHud();
   rect(1, 12, 37, 5, '#000000'); for (let i = 0; i < 5; i++) rect(2 + i * 7, 13, 6, 3, i < p.hp ? '#c8281e' : '#2a1a18');
-  if (state === 'play' && levelT < 180) {
+  const G = GUNS[p.gun];
+  text(G.name, 4, 135, '#000000'); text(G.name, 3, 134, '#c8b8a0'); // the beak's mode, bottom left, out of the bill's way
+  for (let i = 0; i < 3; i++) if (p.guns[i]) { const x = 4 + G.name.length * 8 + i * 9; text(String(i + 1), x + 1, 135, '#000000'); text(String(i + 1), x, 134, i === p.gun ? '#e8dcc8' : '#5a5046'); }
+  if (fmsg && state === 'play') {
+    text(fmsg.s, 80, 40, '#f2c890', 'center'); text(fmsg.s2, 80, 54, '#a09080', 'center'); text(fmsg.s3, 80, 66, '#a09080', 'center');
+  } else if (state === 'play' && levelT < 180) {
     const a = Math.min(1, (180 - levelT) / 40);
     ctx.globalAlpha = a; text('LEVEL 4', 80, 50, '#8a7a6a', 'center'); text(LEVELS[level].name, 80, 62, '#e8dcc8', 'center');
     text('ARROWS: WALK, TURN', 80, 86, '#8a7a6a', 'center'); text('Z: SPIT', 80, 98, '#8a7a6a', 'center'); ctx.globalAlpha = 1;
@@ -1092,23 +1182,23 @@ function reverb() {
   }
   return verb;
 }
-function env(at, vol, len, wet, atk = .004) { // a gain envelope that feeds the speakers and the room
-  const g = audio.createGain();
-  g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + atk); g.gain.exponentialRampToValueAtTime(.0001, at + len);
-  g.connect(audio.destination); if (wet) { const w = audio.createGain(); w.gain.value = wet; g.connect(w).connect(reverb()); }
+function env(at, vol, len, wet, atk = .004, pan = 0) { // a gain envelope that feeds the speakers and the room, panned left or right
+  const g = audio.createGain(); g.gain.value = 0; // silent until it starts, or the first sample can slip through at full volume
+  g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(Math.max(.0002, vol), at + atk); g.gain.exponentialRampToValueAtTime(.0001, at + len);
+  if (pan) { const pn = audio.createStereoPanner(); pn.pan.value = pan; g.connect(pn).connect(audio.destination); } else g.connect(audio.destination); if (wet) { const w = audio.createGain(); w.gain.value = wet; g.connect(w).connect(reverb()); }
   return g;
 }
-function noiz(at, len, vol, type, f0, f1, q, wet, atk) {
-  if (!noise) hiss(at, .001, .0001, 100, 100); // makes the shared noise buffer
+function noiz(at, len, vol, type, f0, f1, q, wet, atk, pan) {
+  if (!noise) { noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } // the same buffer hiss() makes
   const s = audio.createBufferSource(), f = audio.createBiquadFilter();
   s.buffer = noise; s.loop = true; s.playbackRate.value = .8 + Math.random() * .4; f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + len);
-  s.connect(f).connect(env(at, vol, len, wet, atk)); s.start(at, Math.random()); s.stop(at + len + .05);
+  s.connect(f).connect(env(at, vol, len, wet, atk, pan)); s.start(at, Math.random()); s.stop(at + len + .05);
 }
-function osc(type, f0, f1, at, len, vol, wet, atk, lp = 20000) {
+function osc(type, f0, f1, at, len, vol, wet, atk, lp = 20000, pan) {
   const o = audio.createOscillator(), f = audio.createBiquadFilter();
   o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len); f.type = 'lowpass'; f.frequency.value = lp;
-  o.connect(f).connect(env(at, vol, len, wet, atk)); o.start(at); o.stop(at + len + .05);
+  o.connect(f).connect(env(at, vol, len, wet, atk, pan)); o.start(at); o.stop(at + len + .05);
 }
 function drone(at, len) { // the building breathing: low detuned saws, a slow filter, air in the vents
   const f = audio.createBiquadFilter(), g = audio.createGain(), l = audio.createOscillator(), lg = audio.createGain();
@@ -1142,6 +1232,23 @@ const grunt = at => { noiz(at, .2, .22, 'bandpass', 900, 300, 1.2, .2); osc('sin
 const bodyFall = at => { noiz(at, .5, .5, 'lowpass', 220, 50, 1, .5); osc('sine', 60, 30, at, .6, .4, .3); heartbeat(at + .8); heartbeat(at + 2); };
 const buzz = at => { osc('sawtooth', 120, 120, at, .25, .015, .2, .01, 1500); noiz(at, .15, .02, 'highpass', 4000, 4000, 1, .1); }; // the lights stutter
 const clunk = at => { noiz(at, .18, .3, 'lowpass', 500, 150, 1, .6); osc('sine', 140, 138, at + .05, 1.5, .03, .5, .2, 600); }; // a breaker thrown; something hums on
+function placed(x, y) { // where a sound sits around you: [pan, loudness, muffled because it's behind you]
+  const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx) - p.a;
+  return [Math.sin(a) * .85, 1 / (1 + d * d * .08), Math.cos(a) < -.2 ? 1 : 0];
+}
+const breath = (at, pan, v, back) => { // in through the filter, a click of the valve, out
+  const m = back ? .6 : 1;
+  noiz(at, 1, .1 * v, 'bandpass', 500 * m, 1000 * m, 3, .3, .55, pan);
+  noiz(at + 1.05, .02, .05 * v, 'highpass', 3000, 3000, 1, .2, .002, pan);
+  noiz(at + 1.1, 1.2, .12 * v, 'bandpass', 900 * m, 380 * m, 2.5, .3, .2, pan);
+};
+const stomp = (at, pan, v, back) => { noiz(at, .14, .7 * v + .05, 'lowpass', back ? 150 : 260, 50, 1, .3, .002, pan); osc('sine', 75, 38, at, .14, .3 * v + .03, .2, .002, 200, pan); noiz(at + .02, .03, .08 * v, 'bandpass', 1800, 1200, 2, .2, .002, pan); };
+const chitter = (at, pan, v) => { for (let k = 0; k < 7; k++) noiz(at + k * .055, .04, .12 * v + .02, 'bandpass', 2600 + k * 90, 3200, 8, .8, .002, pan); osc('sawtooth', 700, 1300, at + .4, .5, .02 * v + .006, .8, .05, 2500, pan); };
+const shriek = (at, pan, v) => { osc('sawtooth', 1300, 400, at, .7, .05 * v, .6, .01, 3000, pan); osc('sawtooth', 1370, 420, at, .7, .04 * v, .6, .01, 3000, pan); noiz(at, .6, .15 * v, 'bandpass', 3500, 900, 3, .6, .01, pan); };
+const stalkDie = (at, pan, v) => { shriek(at, pan, Math.min(1, v * 1.5)); noiz(at + .3, .5, .4 * v, 'lowpass', 300, 60, 1, .5, .003, pan); };
+const scatterSnd = at => { noiz(at, .22, .35, 'bandpass', 1800, 400, .8, .35); noiz(at, .08, .25, 'lowpass', 600, 120, 1, .2); osc('sine', 120, 45, at, .18, .3, .2); };
+const jetSnd = at => noiz(at, .07, .1, 'bandpass', 2600 + Math.random() * 600, 1400, 2, .15);
+const squish = at => { noiz(at, .12, .12, 'bandpass', 700, 1500, 3, .2); osc('sine', 300, 180, at, .08, .05, .1); };
 const doorOpen = at => { osc('sawtooth', 58, 46, at, 1.8, .03, .6, .2, 300); noiz(at, 2.4, .1, 'bandpass', 300, 1600, 1.2, .6, .6); noiz(at + 1.6, .5, .35, 'lowpass', 300, 80, 1, .6); };
 
 let level = 0;
@@ -1165,7 +1272,8 @@ const hits = (x, y, w, h) => p.x < x + w && p.x + p.w > x && p.y < y + h && p.y 
 // ---------- state ----------
 const keys = {}, pressed = {};
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-               KeyZ: 'jump', KeyX: 'jump', Space: 'jump', Enter: 'start', KeyR: 'restart' };
+               KeyZ: 'jump', KeyX: 'jump', Space: 'jump', Enter: 'start', KeyR: 'restart',
+               Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', KeyQ: 'swap', KeyC: 'swap' }; // the last five: level 4's beak upgrades
 addEventListener('keydown', e => {
   audio ??= new AudioContext(); audio.resume(); // browsers only allow sound after a key press
   if (e.code === 'KeyM') muted = !muted;
