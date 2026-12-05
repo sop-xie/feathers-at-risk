@@ -15,6 +15,7 @@
   <script type="module" src="js/atlas.js"></script>
   <script type="module" src="js/story.js"></script>
   <script type="module" src="js/pager.js"></script>
+  <script type="module" src="js/egg.js"></script>
 </head>
 <body>
 <main>
@@ -310,6 +311,16 @@
     </section>
   </article>
   </div>
+
+  <!-- THE EGG (js/egg.js): click it 8 times and it hatches into the game -->
+  <section class="egg-nest" aria-label="A shoebill egg">
+    <button class="egg" type="button" aria-label="A shoebill egg. Click it to crack it open"><canvas width="24" height="36"></canvas></button>
+    <p class="egg-status" aria-live="polite"></p>
+  </section>
+  <dialog class="game-dialog" aria-label="Shoebill Swamp">
+    <button class="close" type="button">Close ✕</button>
+    <iframe title="Shoebill Swamp"></iframe>
+  </dialog>
 </main>
 </body>
 </html>

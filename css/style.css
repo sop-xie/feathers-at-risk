@@ -274,3 +274,17 @@ circle.leaf.faded { opacity: .1; }
   .crumbs { position: static; margin-bottom: 4px; max-width: none; }
   .reset { top: auto; bottom: 0; }
 }
+
+/* The egg at the very bottom of the page (js/egg.js), and the game it hatches into */
+.egg-nest { text-align: center; padding: 48px 16px 72px; scroll-snap-align: end; } /* its own stop, or the page snaps back to the atlas */
+.egg { background: none; border: 0; padding: 8px; cursor: pointer; }
+.egg canvas { display: block; width: 96px; height: 144px; image-rendering: pixelated; }
+.egg:focus-visible { outline: 3px solid var(--ink, #222); outline-offset: 4px; }
+.egg.shake { animation: egg-shake .3s; }
+@keyframes egg-shake { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .egg.shake { animation: none; } }
+.egg-status { min-height: 1.5em; margin: 8px 0 0; font-family: var(--pixel, monospace); font-size: 12px; color: var(--ink-2, #444); }
+.game-dialog { width: min(94vw, 900px); height: min(94vh, 800px); padding: 0; border: 4px solid var(--ink, #222); background: var(--paper, #fff); }
+.game-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.game-dialog iframe { display: block; width: 100%; height: 100%; border: 0; }
+.game-dialog .close { position: absolute; top: 8px; right: 8px; padding: 4px 10px; font: inherit; color: var(--ink, #222); background: var(--hi, #fff); border: 2px solid var(--ink, #222); cursor: pointer; }

@@ -64,6 +64,7 @@ function fit() {
   K = Math.max(1, Math.round(s * devicePixelRatio)); cv.width = W * K; cv.height = H * K;
 }
 addEventListener('resize', fit); fit();
+if (self !== top) document.querySelector('a[href="index.html"]').parentElement.hidden = true; // in the egg's pop-up, the site is right behind it
 
 // ---------- sprites: one letter per pixel, '.' is clear; painted once per level palette ----------
 const sprite = (rows, name) => ({ rows, name, w: Math.max(...rows.map(r => r.length)), cache: new Map() });
@@ -327,7 +328,7 @@ function chase(o, vx, vy) { // walks that way, and around whatever is in the way
   if (Math.abs(vx) > Math.abs(vy)) slide(o, 0, o.around); else slide(o, o.around, 0);
   if (o.x === bx && o.y === by) o.around = -o.around;
 }
-function hurt(why, sound) { // 4 hits a life in the city
+function hurt(why, sound) { // 5 hits a life in the city
   if (p.inv || state !== 'play') return;
   if (--p.hp <= 0) return die(why, sound);
   p.inv = 70; shake = 8; freeze = 3; play(ouch); burst(p.x + 4, p.y + 4, 8, ['#ff3a6a', '#ffffff'], 1.4);
@@ -653,7 +654,7 @@ function drawArena() {
   if (lb) { rect(0, 11, W, lb, 'k'); rect(0, H - lb, W, lb, 'k'); } // dramatic letterbox
   for (let i = 0; i < 40; i++) rect((hash(i) * W + t * .4) % W, 11 + (hash(i + 77) * 133 + t * 2.2) % 133, 1, 3, '#5a4a98'); // rain
   drawHud();
-  rect(1, 12, 30, 5, 'k'); for (let i = 0; i < 4; i++) rect(2 + i * 7, 13, 6, 3, i < p.hp ? '#7aff5a' : '#3a2a4a'); // your health: 4 hits
+  rect(1, 12, 37, 5, 'k'); for (let i = 0; i < 5; i++) rect(2 + i * 7, 13, 6, 3, i < p.hp ? '#7aff5a' : '#3a2a4a'); // your health: 5 hits
   if (phase === 'boss' && !boss.dead) { rect(19, 135, 122, 6, 'k'); rect(20, 136, 120 * boss.hp / 42, 4, '#ff3a6a'); rect(20, 136, 120 * boss.hp / 42, 1, '#ff9ab0'); }
   if (phase === 'cut1' && cut >= 112 && cut < 210 && gang[0]) bubble('CATCH THE NANA!!!', gang[0].x + 4, gang[0].y - 2 - cy);
   if (phase === 'cut2' && cut >= 190 && cut < 270 && boss) bubble('....', boss.x + 10, boss.y - 12 - cy);
@@ -708,7 +709,7 @@ function spawn() {
     for (const g of gang) if (g.r != null && !g.dead) route[g.r].st = 0; // they'll be back where they were
     gang = []; spits = []; bullets = []; parts = []; pops = [];
     const y = phase === 'street' ? Math.min(...CPS.filter(c => c >= best)) : 116; // the last crosswalk you reached
-    Object.assign(p, { hp: 4, x: free(76, y), y, w: 8, h: 10, fx: 0, fy: -1, dir: 'up', step: 0, cool: 0, slash: 0, inv: 90 });
+    Object.assign(p, { hp: 5, x: free(76, y), y, w: 8, h: 10, fx: 0, fy: -1, dir: 'up', step: 0, cool: 0, slash: 0, inv: 90 });
     if (phase === 'street') camY = Math.max(0, Math.min(LONG - H, p.y - 84)); else { camY = 0; startPhase(phase); }
     return; // the boss keeps his wounds
   }
