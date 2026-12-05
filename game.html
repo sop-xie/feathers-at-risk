@@ -6,7 +6,7 @@
   <title>Shoebill Swamp · Feathers at Risk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Cinzel:wght@600&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
   <!-- only the theme: the first level reads its colors from the CSS variables there -->
   <link rel="stylesheet" href="css/theme.css">
   <style>
@@ -21,9 +21,9 @@
 <body>
   <h1>Shoebill Swamp</h1>
   <div class="handheld">
-    <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp: two side-scrolling platform levels, a top-down street fight, then a first-person escape through the dark"></canvas>
+    <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp: two side-scrolling platform levels, a top-down street fight, a first-person escape through the dark, then a dating sim at the top of the tower"></canvas>
   </div>
-  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · in the city: arrows move, <kbd>Z</kbd> spit · in the dark: <kbd>↑</kbd> <kbd>↓</kbd> walk, <kbd>←</kbd> <kbd>→</kbd> turn, <kbd>1</kbd>–<kbd>3</kbd> / <kbd>Q</kbd> beak · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
+  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · in the city: arrows move, <kbd>Z</kbd> spit · in the dark: <kbd>↑</kbd> <kbd>↓</kbd> walk, <kbd>←</kbd> <kbd>→</kbd> turn, <kbd>1</kbd>–<kbd>3</kbd> / <kbd>Q</kbd> beak · at the summit: <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Z</kbd> talk · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
 
 <script>
@@ -58,6 +58,7 @@ const PALETTES = [
   { ...THEME, k: '#0a0806', m: '#5a5046', p: '#a09080', h: '#e8dcc8', n: '#c8281e', sp: { // below the tower: almost no color left
     FISH: { k: '#1a1a10', m: '#5a5a30', h: '#c8c0a0' }, HEART: { k: '#2a0606', r: '#c8281e' },
   } },
+  { ...THEME, k: '#2a2030', m: '#8a7a9a', p: '#d8c8a8', h: '#f8f2e4', n: '#c9a24a' }, // the summit: ivory and gold
 ];
 let C = PALETTES[0];
 
@@ -247,13 +248,17 @@ function blit(img, x, y, flip) {
 }
 // col: a palette letter, or a color of its own
 const rect = (x, y, w, h, col) => { ctx.fillStyle = C[col] || col; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-const text = (s, x, y, col, align = 'left') => texts.push([s, x, y, col, align]); // drawn by present()
+const text = (s, x, y, col, align = 'left', font) => texts.push([s, x, y, col, align, font]); // drawn by present()
 function present() {
   if (fpsOn) { out.imageSmoothingEnabled = true; out.imageSmoothingQuality = 'high'; out.drawImage(hi, 0, 0, cv.width, cv.height); } // level 4's view, under the HUD
   out.imageSmoothingEnabled = false;
+  if (vnOn) out.drawImage(vnc, 0, 0, cv.width, cv.height); // level 5's painted scenes, crisp
   out.drawImage(lo, 0, 0, cv.width, cv.height);
-  out.font = 8 * K + 'px "Press Start 2P"'; out.textBaseline = 'top';
-  for (const [s, x, y, col, align] of texts) { out.textAlign = align; out.fillStyle = C[col] || col; out.fillText(s, x * K, y * K); }
+  out.textBaseline = 'top';
+  for (const [s, x, y, col, align, f] of texts) { // f: [weight, size, family], for level 5's serif; otherwise the pixel font
+    out.font = f ? f[0] + ' ' + f[1] * K + 'px ' + f[2] : 8 * K + 'px "Press Start 2P"';
+    out.textAlign = align; out.fillStyle = C[col] || col; out.fillText(s, x * K, y * K);
+  }
   texts = [];
 }
 
@@ -300,6 +305,7 @@ const LEVELS = [
   } },
   { name: 'NEON CITY 2077', arena: true, build() {} }, // not a platformer: a top-down brawl up a street, see arenaStep()
   { name: 'BELOW THE TOWER', fps: true, build() {} }, // first person in the dark, see fpsStep()
+  { name: 'THE SUMMIT', vn: true, build() {} }, // a dating sim at the top of the tower, see vnStep()
 ];
 // ---------- level 3, Neon City: a top-down brawl up a wrecked street to the Kingpin's tower ----------
 const LONG = 1100, SIDE = 16, PLAZA = 140, DOOR = 72; // the street's length; the buildings either side; the tower's plaza; its doors
@@ -1251,6 +1257,378 @@ const jetSnd = at => noiz(at, .07, .1, 'bandpass', 2600 + Math.random() * 600, 1
 const squish = at => { noiz(at, .12, .12, 'bandpass', 700, 1500, 3, .2); osc('sine', 300, 180, at, .08, .05, .1); };
 const doorOpen = at => { osc('sawtooth', 58, 46, at, 1.8, .03, .6, .2, 300); noiz(at, 2.4, .1, 'bandpass', 300, 1600, 1.2, .6, .6); noiz(at + 1.6, .5, .35, 'lowpass', 300, 80, 1, .6); };
 
+// ---------- level 5, the summit: a visual novel at the top of the tower ----------
+// Painted at 320x288 (twice the game's pixels) with canvas paths, then cut down to fewer shades with an ordered dither,
+// so it reads as rich hi-bit pixel art. All designs below are in the game's 160x144 units; the canvases scale by 2.
+const vnc = document.createElement('canvas'); vnc.width = 320; vnc.height = 288;
+const vctx = vnc.getContext('2d');
+let vnOn = false, vn = null, VART = null;
+const SERIF = ['500', 5.8, '"Cormorant Garamond", Georgia, serif'], CAPS = ['600', 5, 'Cinzel, Georgia, serif'];
+// A dating sim. Four of them wait at the top: shy Mira, intimidating Theo, loud Juno, edgy Dax. They all love your
+// features and know your numbers (real shoebill facts). You answer mostly as a shoebill would. Something is off up here.
+// Node: C = 'who:expression' on screen ('*' = whoever you chose), who = speaker, choices = [label, next, {who: affection}].
+const VN = {
+  lift1: { bg: 'lift', bird: true, text: 'The lift rises out of the dark. Floor 97. 98. 99. The air stops tasting of rust.', next: 'lift2' },
+  lift2: { bird: true, text: 'Nothing hurts anymore. Funny. You were so sure something did.', next: 'top1' },
+  top1: { bg: 'atrium', text: "The top of the tower is a garden in the sky: white marble, gold, morning in every window. Four strangers turn to look at you, as if they've been waiting.", next: 'm1' },
+  m1: { C: 'mira:surprised', who: 'MIRA', text: "Oh! Oh no, you're real. A shoebill. Up close. H-hi. I'm Mira, I look after the birds here. Sorry. I'm staring.", next: 'm2' },
+  m2: { C: 'mira:smile', who: 'MIRA', text: "It's just... your eyes. That pale gold. And you can stand perfectly still for hours, can't you? I can't even stand still for a photo.",
+    choices: [['*stare back, unblinking*', 'm3a', { mira: 1 }], ['*a soft, low moo*', 'm3b', { mira: 2 }], ['*clatter clatter clatter*', 'm3c', { mira: 1 }]] },
+  m3a: { C: 'mira:sad', who: 'MIRA', text: "...You win. I'm looking at the floor now. The floor is very nice.", next: 'a1' },
+  m3b: { C: 'mira:smile', who: 'MIRA', text: 'Did you just... moo? My grandmother would adore you. In Chinese we call you jīngtóuguàn, the whale-headed stork. It suits you. Sorry. I am writing that down.', next: 'a1' },
+  m3c: { C: 'mira:surprised', who: 'MIRA', text: 'Eep! Like a drumroll! Listen, the whole aviary is answering you.', next: 'a1' },
+  a1: { C: 'theo:n', who: 'THEO', text: "So. The bird who walked out of the basement. I'm Theo. I run security up here. Nothing reaches this floor without going through me. ...You went through everything.", next: 'a2' },
+  a2: { C: 'theo:smile', who: 'THEO', text: 'Up to a meter and a half tall. A bill like a war axe. You hunt by waiting until the world makes a mistake. I respect that. More than I can say.',
+    choices: [['*bow, slowly*', 'a3a', { theo: 2 }], ['*stare*', 'a3b', { theo: 1 }], ['*hiccup*', 'a3c', { theo: 1 }]] },
+  a3a: { C: 'theo:surprised', who: 'THEO', text: 'Shoebills bow to greet each other. And you bowed to me. ...Careful. I might start to like you.', next: 'j1' },
+  a3b: { C: 'theo:smile', who: 'THEO', text: "A staring contest. With me. Bold. Your kind can hold still for hours, and I've got a shift at nine. ...You win.", next: 'j1' },
+  a3c: { C: 'theo:n', who: 'THEO', text: 'Was that a hiccup? Your chicks do that to beg for food. Are you begging, or are you teasing me?', next: 'j1' },
+  j1: { C: 'juno:smile', who: 'JUNO', text: "HI! Hi hi hi! I'm Juno! Oh my gosh, you're even bigger in person! Can I tell you your stats? I memorized your stats.", next: 'j2' },
+  j2: { C: 'juno:surprised', who: 'JUNO', text: "Wingspan, two and a half meters! Weight, five point nine kilos! A bill a foot long! You live thirty-five years! You're basically a dinosaur and I'm OBSESSED.",
+    choices: [['*clatter clatter clatter*', 'j3a', { juno: 2 }], ['*open your wings, once*', 'j3b', { juno: 1 }], ['*a low moo*', 'j3c', { juno: 1 }]] },
+  j3a: { C: 'juno:smile', who: 'JUNO', text: 'THE CLATTER! Machine gun mode! Do it again! No wait, let me record it!', next: 'v1' },
+  j3b: { C: 'juno:surprised', who: 'JUNO', text: 'WHOA. That breeze. I felt that in my soul. Two and a half meters, I KNEW it.', next: 'v1' },
+  j3c: { C: 'juno:smile', who: 'JUNO', text: 'You MOO?? Nobody told me you moo. Best day of my life. Genuinely.', next: 'v1' },
+  v1: { C: 'dax:n', who: 'DAX', text: "...Tch. So you're the thing that crawled up out of the dark. Dax. Don't make it weird.", next: 'v2' },
+  v2: { C: 'dax:smile', who: 'DAX', text: 'Shoebills lay two eggs and raise one. The other chick just... doesn\'t make it. Cold. Prehistoric. I like that about you.',
+    choices: [['*stare*', 'v3a', { dax: 2 }], ['*a quiet whine*', 'v3b', { dax: 1 }], ['*bow*', 'v3c', { dax: 1 }]] },
+  v3a: { C: 'dax:smile', who: 'DAX', text: "Yeah. That stare. Like you've already decided how this ends. ...Don't look at me like that. Or do.", next: 'pick' },
+  v3b: { C: 'dax:sad', who: 'DAX', text: "Hey. Don't. ...Only a few thousand of you left out there, and almost half of all birds your size are threatened. I checked. Not that I care.", next: 'pick' },
+  v3c: { C: 'dax:surprised', who: 'DAX', text: "You... bowed. To me. My gran in Cork would've loved you. My oma would call you a Schuhschnabel. Shoe-beak. ...Get up. People will see.", next: 'pick' },
+  pick: { bird: true, text: 'The sun climbs. Someone mentions the terrace. Who do you follow?',
+    choices: [['Mira, who stares at the floor', 'dm1', { date: 'mira' }], ['Theo, who guards the door', 'da1', { date: 'theo' }], ['Juno, who knows your stats', 'dj1', { date: 'juno' }], ['Dax, who says he does not care', 'dv1', { date: 'dax' }]] },
+  dm1: { bg: 'sky', C: 'mira:smile', who: 'MIRA', text: "It's so quiet up here. Nobody ever leaves the summit, you know. I always thought that was sad. With you, it doesn't feel sad.", next: 'dm2' },
+  dm2: { C: 'mira:smile', who: 'MIRA', text: "Your feathers are the colour of rain clouds. I'd like to sit with you until the rain comes. However long that takes.",
+    choices: [['*lean against her*', 'end1'], ['*clatter, very softly*', 'end1']] },
+  da1: { bg: 'sky', C: 'theo:n', who: 'THEO', text: "From up here I can see every door in the city, and none of them can see me. That's the job.", next: 'da2' },
+  da2: { C: 'theo:smile', who: 'THEO', text: "I've watched a lot of things climb up here. You're the first one I didn't want to see go.",
+    choices: [['*bow*', 'end1'], ['*stare into the sun*', 'end1']] },
+  dj1: { bg: 'sky', C: 'juno:smile', who: 'JUNO', text: "Okay okay okay, fun fact: you can stand still for HOURS. So let's do it! Let's just stand here forever! I'll count!", next: 'dj2' },
+  dj2: { C: 'juno:smile', who: 'JUNO', text: "...one thousand and one, one thousand and two... hey. You're really good at this. You're not even breathing.",
+    choices: [['*stand perfectly still*', 'end1'], ['*moo*', 'end1']] },
+  dv1: { bg: 'sky', C: 'dax:n', who: 'DAX', text: "Everyone up here acts like it's morning forever. Doesn't it bother you? That nobody's heart is beating?", next: 'dv2' },
+  dv2: { C: 'dax:smile', who: 'DAX', text: "...Doesn't bother me either. Not with you here. Stay. We can be cold together.",
+    choices: [['*stare*', 'end1'], ['*whine*', 'end1']] },
+  end1: { C: '*:smile', text: 'The sun is warm. Warmer than it should be, this high up.', next: 'end2' },
+  end2: { C: '*:n', text: 'You try to remember the lift stopping. The door. The dark. How many hits you had left. None of it comes.', next: 'end3' },
+  end3: { C: '*:smile', who: '*', text: { mira: "It's okay. I'm right here. You can close your eyes now.", theo: "Come on. The view's better from the other side. I've got you.", juno: "Hey. Hey, it's okay. I'll keep counting for you.", dax: "Don't look down. ...I mean it. Don't." },
+    choices: [['*bow*', 'end4']] },
+  end4: { bg: 'void', text: 'Far below, under the tower, a lamp flickers over something small and grey, lying very still on the wet concrete.', next: 'end5' },
+  end5: { text: 'The drips keep counting. Up here, there is only morning.', next: 'END' },
+};
+{ let bg = 'lift'; for (const k in VN) bg = VN[k].bg ||= bg; } // a scene keeps the last background until it names a new one
+const NAMES = { theo: 'THEO', mira: 'MIRA', juno: 'JUNO', dax: 'DAX' };
+
+function dither(c, crisp) { // fewer shades, blended with a 4x4 ordered dither; sprites get hard edges
+  const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data, B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let i = 0; i < d.length; i += 4) {
+    const px = (i >> 2) % c.width, py = ((i >> 2) / c.width) | 0, th = (B[(py & 3) * 4 + (px & 3)] / 16 - .5) * 14;
+    for (let k = 0; k < 3; k++) d[i + k] = Math.round((d[i + k] + th) / 12) * 12;
+    if (crisp) d[i + 3] = d[i + 3] > 120 ? 255 : 0;
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+function canvas2(w, h, paint) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.scale(2, 2); paint(g, rng(w * 7 + h)); return c; }
+const lin = (g, x0, y0, x1, y1, stops) => { const L = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => L.addColorStop(o, c)); return L; };
+
+function atriumBg(g, R) { // a garden in the sky: ivory walls, arched windows full of morning, gold, marble, a gilded aviary
+  g.fillStyle = lin(g, 0, 0, 0, 92, [[0, '#e9e0cf'], [1, '#f6f0e4']]); g.fillRect(0, 0, 160, 92);
+  for (const [x0, x1] of [[6, 44], [116, 154], [60, 100]]) { // windows: sky, a few clouds, the city far below in haze
+    const arch = () => { g.beginPath(); g.moveTo(x0, 92); g.lineTo(x0, 30); g.arc((x0 + x1) / 2, 30, (x1 - x0) / 2, Math.PI, 0); g.lineTo(x1, 92); g.closePath(); };
+    g.save(); arch(); g.clip();
+    g.fillStyle = lin(g, 0, 10, 0, 92, [[0, '#8fb8e6'], [.6, '#cfe0f0'], [1, '#fbe2c4']]); g.fillRect(x0, 0, x1 - x0, 92);
+    g.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(x0 + R() * (x1 - x0), 40 + R() * 30, 8 + R() * 8, 2 + R() * 2, 0, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(150,165,190,.45)'; for (let x = x0; x < x1; x += 4) g.fillRect(x, 82 - R() * 10, 3, 12);
+    g.restore();
+    g.strokeStyle = '#c9a24a'; g.lineWidth = 1.6; arch(); g.stroke(); g.strokeStyle = '#e8cf8a'; g.lineWidth = .5; arch(); g.stroke();
+    g.strokeStyle = 'rgba(201,162,74,.8)'; g.lineWidth = .8; g.beginPath(); g.moveTo((x0 + x1) / 2, 12); g.lineTo((x0 + x1) / 2, 92); g.moveTo(x0, 58); g.lineTo(x1, 58); g.stroke();
+  }
+  for (const x of [48, 104]) { // columns
+    g.fillStyle = lin(g, x, 0, x + 10, 0, [[0, '#f8f4ec'], [.5, '#ffffff'], [1, '#d8cfbe']]); g.fillRect(x, 6, 10, 86);
+    g.fillStyle = '#c9a24a'; g.fillRect(x - 2, 4, 14, 3); g.fillRect(x - 2, 88, 14, 4); g.fillStyle = '#e8cf8a'; g.fillRect(x - 2, 4, 14, 1);
+    g.fillStyle = 'rgba(170,150,120,.25)'; for (let y = 10; y < 86; y += 3) g.fillRect(x + 2 + (y % 6 ? 0 : 4), y, 1, 2);
+  }
+  g.fillStyle = '#c9a24a'; g.fillRect(0, 0, 160, 3); g.fillRect(0, 90, 160, 2); // gold cornice and skirting
+  g.fillStyle = lin(g, 0, 92, 0, 144, [[0, '#efe8da'], [1, '#d6ccba']]); g.fillRect(0, 92, 160, 52); // marble floor
+  g.strokeStyle = 'rgba(201,162,74,.5)'; g.lineWidth = .5;
+  for (let k = -10; k <= 10; k++) { g.beginPath(); g.moveTo(80 + k * 6, 92); g.lineTo(80 + k * 30, 144); g.stroke(); }
+  for (let y = 96, s = 4; y < 144; y += s, s *= 1.35) { g.beginPath(); g.moveTo(0, y); g.lineTo(160, y); g.stroke(); }
+  g.fillStyle = 'rgba(255,255,255,.35)'; for (const [x0, x1] of [[6, 44], [60, 100], [116, 154]]) g.fillRect(x0 + 6, 92, x1 - x0 - 12, 40); // windows reflected in the polish
+  g.fillStyle = 'rgba(150,120,90,.12)'; for (let k = 0; k < 30; k++) { g.beginPath(); g.moveTo(R() * 160, 92 + R() * 50); g.quadraticCurveTo(R() * 160, 92 + R() * 50, R() * 160, 92 + R() * 50); g.lineWidth = .4; g.strokeStyle = 'rgba(150,130,110,.25)'; g.stroke(); } // veins
+  g.fillStyle = 'rgba(255,250,235,.12)'; // shafts of light
+  for (const x of [10, 64, 120]) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x + 30, 20); g.lineTo(x + 60, 144); g.lineTo(x + 18, 144); g.closePath(); g.fill(); }
+  g.fillStyle = '#e8dcc0'; g.fillRect(70, 84, 20, 8); g.fillStyle = '#c9a24a'; g.fillRect(68, 82, 24, 2); g.fillRect(68, 90, 24, 2); // the aviary on its plinth
+  g.strokeStyle = '#d4af37'; g.lineWidth = .7;
+  for (let k = 0; k <= 10; k++) { const x = 70 + k * 2; g.beginPath(); g.moveTo(x, 82); g.lineTo(x, 52); g.quadraticCurveTo(x, 40, 80, 36); g.stroke(); }
+  g.beginPath(); g.moveTo(68, 82); g.lineTo(92, 82); g.moveTo(69, 66); g.lineTo(91, 66); g.stroke(); g.fillStyle = '#d4af37'; g.beginPath(); g.arc(80, 35, 1.6, 0, 7); g.fill();
+  for (const x of [3, 157]) { // palms in gilded pots
+    g.fillStyle = '#f2ece0'; g.fillRect(x - 6, 76, 12, 14); g.fillStyle = '#c9a24a'; g.fillRect(x - 7, 76, 14, 2); g.fillRect(x - 6, 88, 12, 2);
+    g.strokeStyle = '#2e6a40'; g.lineWidth = 1.4;
+    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * .32; g.beginPath(); g.moveTo(x, 76); g.quadraticCurveTo(x + Math.cos(a) * 16, 76 + Math.sin(a) * 26, x + Math.cos(a) * 26, 60 + Math.sin(a) * 10 + Math.abs(k - 4) * 4); g.stroke(); }
+    g.strokeStyle = '#5a9a5a'; g.lineWidth = .5; for (let k = 0; k < 9; k += 2) { const a = -Math.PI / 2 + (k - 4) * .32; g.beginPath(); g.moveTo(x, 76); g.quadraticCurveTo(x + Math.cos(a) * 16, 76 + Math.sin(a) * 26, x + Math.cos(a) * 24, 60 + Math.sin(a) * 10 + Math.abs(k - 4) * 4); g.stroke(); }
+  }
+}
+function skyBg(g, R) { // the terrace at sunrise, over a sea of cloud
+  g.fillStyle = lin(g, 0, 0, 0, 74, [[0, '#3a5a9a'], [.45, '#b88aa8'], [.8, '#f6a878'], [1, '#ffe2b0']]); g.fillRect(0, 0, 160, 74);
+  for (let r = 30; r > 4; r -= 4) { g.fillStyle = `rgba(255,236,190,${.06 + (30 - r) / 120})`; g.beginPath(); g.arc(80, 72, r, 0, 7); g.fill(); }
+  g.fillStyle = '#fff6dc'; g.beginPath(); g.arc(80, 72, 6, 0, 7); g.fill();
+  for (const [y, c, hi] of [[70, '#f2c4b4', '#ffe0c8'], [80, '#e2aab0', '#f6c8c0'], [92, '#c8909e', '#e8b0b0'], [104, '#a87890', '#c89aa8']]) {
+    g.fillStyle = c; g.fillRect(0, y + 4, 160, 144 - y);
+    for (let x = -10; x < 170; x += 8 + R() * 10) { const r = 6 + R() * 8; g.fillStyle = c; g.beginPath(); g.ellipse(x, y + 4, r, r * .55, 0, 0, 7); g.fill(); g.fillStyle = hi; g.beginPath(); g.ellipse(x - 1, y + 2, r * .7, r * .3, 0, Math.PI, 0); g.fill(); }
+  }
+  g.fillStyle = 'rgba(255,240,210,.35)'; g.fillRect(70, 74, 20, 30); // the sun's path on the cloud
+  g.fillStyle = lin(g, 0, 86, 0, 102, [[0, '#fbf4e8'], [1, '#d8cbb6']]); g.fillRect(0, 86, 160, 4); g.fillRect(0, 100, 160, 44); // the balustrade
+  for (let x = 2; x < 160; x += 9) { g.fillStyle = '#efe6d6'; g.beginPath(); g.moveTo(x, 90); g.quadraticCurveTo(x - 2, 95, x + 1, 100); g.lineTo(x + 5, 100); g.quadraticCurveTo(x + 8, 95, x + 6, 90); g.fill(); g.fillStyle = 'rgba(160,120,100,.3)'; g.fillRect(x + 4, 91, 2, 9); }
+  g.fillStyle = '#c9a24a'; g.fillRect(0, 85, 160, 1.2); g.fillRect(0, 100, 160, 1);
+}
+const PEOPLE = { // k picks their hair, build and the way they show each feeling; eh is how tall their eyes are, tilt lifts the outer corners, lid half-closes them
+  mira: { k: 'mira', f: true, eh: 5.6, tilt: -.3, lid: 0, skin: '#f8e0cc', skinD: '#dcae96', hair: '#1c161c', hairD: '#0a080c', hairL: '#6a6a8e', eye: '#9a6440', eyeD: '#2a140a', lash: '#120c10', coat: '#f6f2ea', coat2: '#d6ccbc', trim: '#c9a24a' },
+  juno: { k: 'juno', f: true, eh: 5.8, tilt: .4, lid: 0, skin: '#f2caa6', skinD: '#d49c7c', hair: '#ff7a5a', hairD: '#b8402e', hairL: '#ffd6b8', eye: '#ffb52e', eyeD: '#9a4a08', lash: '#3a1a14', coat: '#fff4e0', coat2: '#ffd9b0', trim: '#e8603a' },
+  theo: { k: 'theo', f: false, eh: 3.4, tilt: .7, lid: 0, skin: '#c98e68', skinD: '#9e6848', hair: '#2a2420', hairD: '#141010', hairL: '#7a6a5e', eye: '#86a874', eyeD: '#24361c', lash: '#1a120c', coat: '#1a1e26', coat2: '#2c323e', trim: '#d4af37' },
+  dax: { k: 'dax', f: false, eh: 4, tilt: .2, lid: .38, skin: '#f8e6dc', skinD: '#d8b0a2', hair: '#a8441e', hairD: '#5a1e0c', hairL: '#f09060', eye: '#7ad6cc', eyeD: '#16585a', lash: '#2a1410', coat: '#141218', coat2: '#28242e', trim: '#b8bcc8' },
+};
+function personPaint(P, ex) { // an anime bust in 80x110; each of them has their own eyes, build and way of showing a feeling
+  return g => {
+    const cx = 40, k = P.k, F = P.f, buff = k === 'theo', thin = k === 'dax';
+    g.lineCap = 'round';
+    if (k === 'juno') for (const sd of [-1, 1]) { // twin tails, tied with ribbons
+      g.fillStyle = P.hairD; g.beginPath(); g.moveTo(cx + sd * 16, 22); g.quadraticCurveTo(cx + sd * 36, 40, cx + sd * 30, 96); g.quadraticCurveTo(cx + sd * 24, 60, cx + sd * 14, 34); g.closePath(); g.fill();
+      g.fillStyle = P.hair; g.beginPath(); g.moveTo(cx + sd * 17, 23); g.quadraticCurveTo(cx + sd * 33, 42, cx + sd * 29, 90); g.quadraticCurveTo(cx + sd * 25, 58, cx + sd * 16, 32); g.closePath(); g.fill();
+      const rx = cx + sd * 20, ry = 30;
+      g.fillStyle = P.trim; g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx + sd * 6, ry - 4); g.lineTo(rx + sd * 6, ry + 4); g.closePath(); g.moveTo(rx, ry); g.lineTo(rx - sd, ry + 7); g.lineTo(rx + sd * 3, ry + 8); g.closePath(); g.fill();
+      g.beginPath(); g.arc(rx, ry, 1.6, 0, 7); g.fill();
+    }
+    g.fillStyle = P.hairD;
+    if (k === 'mira') { g.beginPath(); g.moveTo(17, 28); g.lineTo(14, 106); g.lineTo(66, 106); g.lineTo(63, 28); g.closePath(); g.fill(); } // long, straight, cut blunt
+    g.beginPath(); g.ellipse(cx, 32, buff ? 19 : 21, buff ? 19 : 21, 0, 0, 7); g.fill();
+    const nw = buff ? 19 : thin ? 9 : F ? 10 : 12; // the neck
+    g.fillStyle = P.skinD; g.fillRect(cx - nw / 2, 56, nw, 22);
+    g.strokeStyle = P.trim; g.lineWidth = .8;
+    if (buff) { // bare shoulders, arms like cables, a sleeveless vest edged in gold
+      g.fillStyle = P.skin; g.beginPath(); g.moveTo(cx - 9, 64); g.quadraticCurveTo(cx - 27, 68, cx - 35, 84); g.lineTo(cx - 38, 110); g.lineTo(cx + 38, 110); g.lineTo(cx + 35, 84); g.quadraticCurveTo(cx + 27, 68, cx + 9, 64); g.closePath(); g.fill();
+      g.strokeStyle = P.skinD; g.lineWidth = .9;
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 24, 74); g.quadraticCurveTo(cx + s * 38, 78, cx + s * 35, 100); g.stroke(); g.beginPath(); g.moveTo(cx + s * 29, 96); g.quadraticCurveTo(cx + s * 33, 104, cx + s * 30, 110); g.stroke(); }
+      g.fillStyle = lin(g, 0, 72, 0, 110, [[0, P.coat2], [1, P.coat]]);
+      g.beginPath(); g.moveTo(cx - 27, 110); g.quadraticCurveTo(cx - 29, 84, cx - 19, 73); g.lineTo(cx - 8, 71); g.lineTo(cx, 94); g.lineTo(cx + 8, 71); g.lineTo(cx + 19, 73); g.quadraticCurveTo(cx + 29, 84, cx + 27, 110); g.closePath(); g.fill();
+      g.strokeStyle = P.trim; g.beginPath(); g.moveTo(cx - 8, 71); g.lineTo(cx, 94); g.lineTo(cx + 8, 71); g.stroke();
+      g.strokeStyle = P.skinD; g.beginPath(); g.moveTo(cx - 5, 80); g.quadraticCurveTo(cx, 83, cx + 5, 80); g.stroke(); // where the chest shows
+    } else if (thin) { // a narrow black hoodie, silver zip and drawstrings
+      g.fillStyle = lin(g, 0, 74, 0, 110, [[0, P.coat2], [1, P.coat]]);
+      g.beginPath(); g.moveTo(9, 110); g.quadraticCurveTo(13, 86, 28, 78); g.lineTo(cx, 90); g.lineTo(52, 78); g.quadraticCurveTo(67, 86, 71, 110); g.closePath(); g.fill();
+      g.fillStyle = P.coat2; g.beginPath(); g.ellipse(cx, 76, 15, 4, 0, 0, 7); g.fill(); // the hood, bunched
+      g.beginPath(); g.moveTo(cx, 90); g.lineTo(cx, 110); g.moveTo(cx - 4, 79); g.lineTo(cx - 5, 94); g.moveTo(cx + 4, 79); g.lineTo(cx + 5, 92); g.stroke();
+      g.fillStyle = '#0c0a10'; g.fillRect(cx - 5, 64, 10, 2.4); g.beginPath(); g.arc(cx, 67.2, 1.3, 0, 7); g.stroke(); // a choker with a silver ring
+    } else if (k === 'mira') { // a white coat with a mandarin collar, the placket sweeping across, gold knot buttons
+      g.fillStyle = lin(g, 0, 74, 80, 110, [[0, P.coat2], [.5, P.coat], [1, P.coat]]);
+      g.beginPath(); g.moveTo(3, 110); g.quadraticCurveTo(7, 84, 26, 77); g.lineTo(cx, 82); g.lineTo(54, 77); g.quadraticCurveTo(73, 84, 77, 110); g.closePath(); g.fill();
+      g.fillStyle = P.coat; g.fillRect(cx - 6, 64, 12, 6); g.strokeRect(cx - 6, 64, 12, 6);
+      g.beginPath(); g.moveTo(cx - 1, 70); g.quadraticCurveTo(cx + 14, 74, cx + 14, 86); g.lineTo(cx + 14, 110); g.stroke();
+      g.fillStyle = P.trim; for (const [x, y] of [[cx + 6, 73], [cx + 12, 79], [cx + 14, 88], [cx + 14, 97]]) { g.fillRect(x - 2.5, y - .4, 5, .9); g.beginPath(); g.arc(x, y, .9, 0, 7); g.fill(); }
+    } else { // Juno: an open cream coat, a pale blouse, a ribbon, gold buttons
+      g.fillStyle = lin(g, 0, 74, 80, 110, [[0, P.coat2], [.5, P.coat], [1, P.coat]]);
+      g.beginPath(); g.moveTo(3, 110); g.quadraticCurveTo(7, 84, 26, 77); g.lineTo(cx, 90); g.lineTo(54, 77); g.quadraticCurveTo(73, 84, 77, 110); g.closePath(); g.fill();
+      g.fillStyle = '#fff6ee'; g.beginPath(); g.moveTo(30, 76); g.lineTo(cx, 96); g.lineTo(50, 76); g.closePath(); g.fill();
+      g.fillStyle = P.trim; g.beginPath(); g.moveTo(35, 78); g.lineTo(cx, 84); g.lineTo(45, 78); g.lineTo(cx, 81); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(26, 77); g.lineTo(cx, 98); g.lineTo(54, 77); g.stroke();
+      for (const y of [100, 107]) { g.beginPath(); g.arc(34, y, 1, 0, 7); g.arc(46, y, 1, 0, 7); g.fill(); }
+    }
+    const jw = buff ? 1.1 : F ? .95 : 1, fx = x => cx + (x - cx) * jw; // a broader jaw on Theo, finer on the girls
+    const face = () => { g.beginPath(); g.moveTo(fx(23), 34); g.bezierCurveTo(fx(23), 50, fx(30), 60, cx, buff ? 66 : 65); g.bezierCurveTo(fx(50), 60, fx(57), 50, fx(57), 34); g.bezierCurveTo(fx(57), 16, fx(23), 16, fx(23), 34); };
+    g.fillStyle = P.skin; face(); g.fill();
+    g.beginPath(); g.ellipse(fx(23), 44, 2.2, 3.5, 0, 0, 7); g.ellipse(fx(57), 44, 2.2, 3.5, 0, 0, 7); g.fill(); // ears
+    g.save(); face(); g.clip();
+    g.fillStyle = P.skinD; g.globalAlpha = .5; g.fillRect(18, 18, 44, buff ? 8 : 13); g.globalAlpha = .32; g.beginPath(); g.moveTo(52, 30); g.quadraticCurveTo(56, 50, cx, 66); g.lineTo(62, 66); g.lineTo(62, 30); g.fill(); g.restore();
+    g.fillStyle = P.skinD; g.globalAlpha = .6; g.beginPath(); g.ellipse(cx, 66, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+    const closedHappy = k === 'juno' && ex === 'smile', closedCalm = k === 'theo' && ex === 'sad';
+    const open = ex === 'surprised' ? 1.18 : ex === 'smile' ? .86 : ex === 'sad' ? .9 : 1, eh = P.eh * open, ew = 4.7;
+    const lid = ex === 'surprised' ? 0 : P.lid, tiny = ex === 'surprised' && (k === 'mira' || k === 'dax');
+    const look = k === 'mira' && ex === 'smile' ? [-1.6, .8] : [0, 0]; // Mira can't hold your gaze when she smiles
+    for (const s of [-1, 1]) {
+      const x = cx + s * 7.3, y = 44;
+      g.strokeStyle = P.lash; g.lineWidth = F ? 1.6 : 1.3;
+      if (closedHappy) { g.beginPath(); g.moveTo(x - ew, y + 1); g.quadraticCurveTo(x, y - eh * .9, x + ew, y + 1); g.stroke(); }
+      else if (closedCalm) { g.beginPath(); g.moveTo(x - ew, y - .5); g.quadraticCurveTo(x, y + 2, x + ew, y - .5); g.stroke(); }
+      else {
+        g.fillStyle = '#fbf8f2'; g.beginPath(); g.ellipse(x, y, ew, eh * .9, 0, 0, 7); g.fill();
+        g.save(); g.beginPath(); g.ellipse(x, y, ew, eh * .9, 0, 0, 7); g.clip();
+        const ix = x - s * .3 + look[0], iy = y + .4 + look[1];
+        g.fillStyle = lin(g, 0, y - eh, 0, y + eh, [[0, P.eyeD], [.55, P.eye], [1, '#ffffff']]); g.beginPath(); g.ellipse(ix, iy, tiny ? 2.3 : 3.3, eh * .95, 0, 0, 7); g.fill();
+        g.fillStyle = '#120c14'; g.beginPath(); g.ellipse(ix, iy - .2, tiny ? .7 : 1.4, tiny ? 1 : eh * .5, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x - ew, y - eh, ew * 2, eh * .45);
+        if (lid) { g.fillStyle = P.skin; g.fillRect(x - ew, y - eh, ew * 2, eh * 2 * lid); } // heavy lids
+        g.restore();
+        if (k === 'juno' && ex === 'surprised') { g.fillStyle = '#ffffff'; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i & 1 ? .6 : 2.4, a = i * Math.PI / 4; g.lineTo(x + s * .8 + Math.cos(a) * r, y - 1 + Math.sin(a) * r); } g.fill(); } // star-struck
+        else if (!(k === 'dax' && ex === 'sad')) { g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x + s * 1.2 + look[0], y - eh * .38 + lid * eh, 1.1, 1.4, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x - s * 1.2 + look[0], y + eh * .35, .6, 0, 7); g.fill(); }
+        const ly = y - eh * .55 + lid * eh * 1.6; // the upper lash, outer corner lifted by the tilt
+        g.strokeStyle = P.lash; g.beginPath(); g.moveTo(x - s * (ew - .6), ly); g.quadraticCurveTo(x, ly - eh * .55 * (1 - lid), x + s * (ew + .9), ly - eh * .15 - P.tilt * 1.4); g.stroke();
+        if (F) { g.lineWidth = .9; g.beginPath(); g.moveTo(x + s * (ew + .9), ly - eh * .15 - P.tilt * 1.4); g.lineTo(x + s * (ew + 2.4), ly - eh * .5 - P.tilt * 1.6); g.stroke(); }
+        g.lineWidth = .5; g.beginPath(); g.moveTo(x - s * 1.5, y + eh * .85); g.lineTo(x + s * (ew - .5), y + eh * .7); g.stroke();
+      }
+      const knit = k === 'theo' && ex !== 'sad' && ex !== 'smile' ? 1.4 : 0, up = ex === 'sad' ? 1.6 : ex === 'surprised' ? -1.6 : 0; // brows: Theo frowns by default
+      const raise = k === 'theo' && ex === 'surprised' && s > 0 ? -1.2 : 0; // one brow, for Theo
+      g.strokeStyle = P.hairD; g.lineWidth = buff ? 1.8 : F ? .8 : 1.1;
+      g.beginPath(); g.moveTo(x - s * 3.5, y - 8.5 - up + knit + raise); g.quadraticCurveTo(x, y - 10.4 + (ex === 'surprised' ? -1.4 : 0) + raise, x + s * 4.5, y - 8.8 + (ex === 'sad' ? .8 : 0) + raise); g.stroke();
+    }
+    if (k === 'dax' && ex === 'sad') { g.save(); face(); g.clip(); g.fillStyle = lin(g, 0, 30, 0, 52, [[0, 'rgba(16,8,24,.75)'], [1, 'rgba(16,8,24,0)']]); g.fillRect(18, 30, 44, 22); g.restore(); } // the shadow over his eyes
+    if (k === 'theo') { g.strokeStyle = '#e0a888'; g.lineWidth = .8; g.beginPath(); g.moveTo(cx - 12, 33); g.lineTo(cx - 6, 50); g.stroke(); } // an old scar through the brow
+    if (k === 'dax') { g.fillStyle = 'rgba(190,110,80,.55)'; for (const [x, y] of [[33, 50], [35, 51.5], [37, 50], [43, 50], [45, 51.5], [47, 50], [36, 53], [44, 53]]) g.fillRect(x, y, .8, .8); } // freckles
+    g.strokeStyle = P.skinD; g.lineWidth = .7; g.beginPath(); g.moveTo(cx + .8, 49.5); g.lineTo(cx + 1.4, 52.5); g.lineTo(cx + .2, 53); g.stroke(); // nose
+    const mouth = { // every face its own way of saying it
+      mira: { n: 'tiny', smile: 'shy', surprised: 'wavy', sad: 'frown' }, juno: { n: 'open', smile: 'grin', surprised: 'O', sad: 'wobble' },
+      theo: { n: 'firm', smile: 'half', surprised: 'o', sad: 'firm' }, dax: { n: 'flat', smile: 'smirk', surprised: 'o', sad: 'frown' } }[k][ex];
+    g.strokeStyle = '#a0545a'; g.fillStyle = '#7a2a34'; g.lineWidth = .8; g.beginPath();
+    if (mouth === 'tiny') { g.moveTo(cx - 1.6, 57.6); g.quadraticCurveTo(cx, 58.4, cx + 1.6, 57.6); g.stroke(); }
+    else if (mouth === 'shy') { g.moveTo(cx - 2, 57.4); g.quadraticCurveTo(cx - .5, 58.8, cx + 1.6, 57.8); g.stroke(); }
+    else if (mouth === 'wavy') { g.moveTo(cx - 2.6, 58); for (let i = 1; i <= 4; i++) g.lineTo(cx - 2.6 + i * 1.3, 58 + (i & 1 ? -.7 : .4)); g.stroke(); }
+    else if (mouth === 'frown') { g.moveTo(cx - 2, 58.6); g.quadraticCurveTo(cx, 57.2, cx + 2, 58.6); g.stroke(); }
+    else if (mouth === 'open') { g.moveTo(cx - 2.6, 57); g.quadraticCurveTo(cx, 60, cx + 2.6, 57); g.closePath(); g.fill(); }
+    else if (mouth === 'grin') { g.moveTo(cx - 4, 56.4); g.quadraticCurveTo(cx, 62, cx + 4, 56.4); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(cx - 3, 56.5, 6, 1); }
+    else if (mouth === 'O') { g.ellipse(cx, 58.2, 2, 2.6, 0, 0, 7); g.fill(); }
+    else if (mouth === 'o') { g.ellipse(cx, 58, 1.2, 1.5, 0, 0, 7); g.fill(); }
+    else if (mouth === 'wobble') { g.moveTo(cx - 2.6, 58.6); g.quadraticCurveTo(cx - 1.3, 57.2, cx, 58.3); g.quadraticCurveTo(cx + 1.3, 57.2, cx + 2.6, 58.6); g.stroke(); }
+    else if (mouth === 'firm') { g.moveTo(cx - 3, 58); g.lineTo(cx + 3, 58); g.stroke(); }
+    else if (mouth === 'half') { g.moveTo(cx - 3, 58); g.lineTo(cx + 1, 58); g.quadraticCurveTo(cx + 2.5, 58, cx + 3.4, 56.6); g.stroke(); }
+    else if (mouth === 'smirk') { g.moveTo(cx - 2.4, 58); g.quadraticCurveTo(cx + 1, 58.8, cx + 3, 56.4); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx + 1, 58.3); g.lineTo(cx + 2, 58.1); g.lineTo(cx + 1.5, 59.4); g.fill(); } // a little fang
+    else { g.moveTo(cx - 2, 57.8); g.lineTo(cx + 2, 57.6); g.stroke(); }
+    const blush = k === 'mira' || ex === 'smile' && k === 'juno' || ex === 'surprised' && k === 'dax';
+    if (blush) {
+      g.fillStyle = 'rgba(240,110,120,.3)'; g.beginPath(); g.ellipse(cx - 9, 51, 3.2, 1.4, 0, 0, 7); g.ellipse(cx + 9, 51, 3.2, 1.4, 0, 0, 7); g.fill();
+      if (ex === 'smile' || k === 'dax') { g.strokeStyle = 'rgba(220,80,100,.6)'; g.lineWidth = .4; for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(cx + s * 9 + i * 1.6 - .6, 52); g.lineTo(cx + s * 9 + i * 1.6 + .6, 50); g.stroke(); } } // blushing hard
+    }
+    if (k === 'mira' && ex === 'surprised') { g.fillStyle = '#a8d8f0'; g.beginPath(); g.moveTo(58, 30); g.quadraticCurveTo(61, 36, 58, 37); g.quadraticCurveTo(55, 36, 58, 30); g.fill(); } // a sweat drop
+    if (ex === 'sad' && (k === 'mira' || k === 'juno')) { g.fillStyle = 'rgba(150,200,240,.85)'; for (const s of k === 'mira' ? [-1, 1] : [1]) { g.beginPath(); g.ellipse(cx + s * 9, 52, .8, 3, 0, 0, 7); g.fill(); } } // tears
+    const locks = { mira: null, juno: [[26, 24, 35], [31, 30, 38], [36, 36, 35], [44, 44, 35], [49, 50, 38], [54, 56, 35]],
+                    theo: [[27, 26, 27], [32, 31, 28], [37, 37, 27], [43, 43, 27], [48, 49, 28], [53, 54, 27]], // a short crop
+                    dax: [[25, 21, 37], [29, 26, 41], [34, 33, 39], [40, 45, 47], [46, 52, 55], [51, 57, 57], [55, 60, 50]] }[k]; // falling over one eye
+    g.fillStyle = P.hair; g.beginPath(); g.ellipse(cx, buff ? 24 : 26, buff ? 18 : 20, buff ? 8 : 11, 0, Math.PI, 0); g.fill();
+    if (k === 'mira') { // blunt bangs straight across, long side locks
+      g.beginPath(); g.moveTo(21, 20); g.lineTo(21, 37); for (let x = 21; x <= 59; x += 3) g.lineTo(x + 1.5, 38 + (x % 2)); g.lineTo(59, 37); g.lineTo(59, 20); g.closePath(); g.fill();
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 19, 26); g.lineTo(cx + s * 20, 76); g.lineTo(cx + s * 15, 76); g.lineTo(cx + s * 15, 36); g.closePath(); g.fill(); }
+      g.strokeStyle = P.hairD; g.lineWidth = .4; for (let x = 25; x < 57; x += 4) { g.beginPath(); g.moveTo(x, 22); g.lineTo(x + .5, 36); g.stroke(); }
+    } else for (const [bx, tx, ty] of locks) {
+      const top = x => 32 - Math.sqrt(Math.max(0, 361 - (x - cx) ** 2)) + 1;
+      g.fillStyle = P.hair; g.beginPath(); g.moveTo(bx - 5.5, top(bx - 5.5)); g.quadraticCurveTo(bx - 2, ty - 6, tx, ty); g.quadraticCurveTo(bx + 2, ty - 8, bx + 5.5, top(bx + 5.5)); g.closePath(); g.fill();
+      g.strokeStyle = P.hairD; g.lineWidth = .5; g.beginPath(); g.moveTo(bx, 20); g.quadraticCurveTo(bx, ty - 6, tx, ty - 1); g.stroke();
+    }
+    if (buff) { g.fillStyle = P.hairD; g.globalAlpha = .7; g.fillRect(fx(23) - 1, 26, 3, 12); g.fillRect(fx(57) - 2, 26, 3, 12); g.globalAlpha = 1; } // faded sides
+    g.strokeStyle = P.hairL; g.lineWidth = 1.3; g.globalAlpha = .8; g.beginPath(); g.arc(cx, 31, buff ? 13 : 15, 3.75, 5.6); g.stroke(); g.globalAlpha = 1; // the shine
+    g.lineWidth = .6; for (let i = -3; i <= 3; i++) { const a = 4.7 + i * .26; g.beginPath(); g.moveTo(cx + Math.cos(a) * 13.5, 31 + Math.sin(a) * 13.5); g.lineTo(cx + Math.cos(a) * 17, 31 + Math.sin(a) * 17); g.stroke(); }
+    if (k === 'mira') { g.fillStyle = '#3aa070'; g.beginPath(); g.ellipse(57, 23, 2.4, 3.4, .5, 0, 7); g.fill(); g.fillStyle = '#9ae0b8'; g.fillRect(56, 21.5, 1, 1); g.strokeStyle = P.trim; g.lineWidth = .6; g.beginPath(); g.moveTo(55, 27); g.lineTo(61, 17); g.stroke(); } // a jade hairpin
+    if (thin) { g.fillStyle = P.trim; g.beginPath(); g.arc(fx(23), 47, .8, 0, 7); g.arc(fx(23) - .4, 50, .8, 0, 7); g.fill(); } // piercings
+  };
+}
+function birdPaint(g, R) { // you: a shoebill in profile, pale-eyed, with that enormous clog of a bill
+  g.fillStyle = '#6e7a88'; g.beginPath(); g.moveTo(6, 70); g.quadraticCurveTo(8, 44, 20, 40); g.lineTo(36, 46); g.quadraticCurveTo(38, 60, 40, 70); g.closePath(); g.fill();
+  g.fillStyle = lin(g, 10, 20, 40, 50, [[0, '#a2aebc'], [1, '#7a8696']]); g.beginPath(); g.ellipse(24, 32, 15, 14, 0, 0, 7); g.fill();
+  g.fillStyle = '#7a8696'; for (const [x, y] of [[10, 22], [12, 19], [9, 25]]) { g.beginPath(); g.moveTo(x + 4, y + 3); g.lineTo(x - 3, y - 2); g.lineTo(x + 2, y + 6); g.fill(); } // the little tuft at the back
+  g.strokeStyle = 'rgba(70,80,96,.5)'; g.lineWidth = .4; for (let k = 0; k < 18; k++) { const x = 12 + R() * 22, y = 24 + R() * 30; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1.5, y + 2); g.stroke(); }
+  g.fillStyle = lin(g, 30, 22, 30, 46, [[0, '#ddd0a4'], [1, '#a68e66']]); // the bill
+  g.beginPath(); g.moveTo(32, 25); g.quadraticCurveTo(52, 22, 66, 28); g.quadraticCurveTo(70, 31, 67, 37); g.quadraticCurveTo(64, 34, 63, 38); g.quadraticCurveTo(50, 46, 34, 44); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(120,96,64,.45)'; for (let k = 0; k < 14; k++) { g.beginPath(); g.ellipse(36 + R() * 26, 28 + R() * 12, .8 + R() * 1.6, .6 + R(), 0, 0, 7); g.fill(); }
+  g.fillStyle = '#4a3c2a'; g.beginPath(); g.moveTo(64, 29); g.quadraticCurveTo(70, 31, 67, 37); g.quadraticCurveTo(65, 34, 63, 33); g.fill(); // the hooked nail
+  g.strokeStyle = '#5e4c34'; g.lineWidth = .6; g.beginPath(); g.moveTo(34, 38); g.quadraticCurveTo(48, 40, 62, 35); g.stroke();
+  g.fillStyle = '#4e5866'; g.beginPath(); g.arc(28, 30, 3.4, 0, 7); g.fill(); g.fillStyle = '#efeab8'; g.beginPath(); g.arc(28, 30, 2.5, 0, 7); g.fill(); // that stare
+  g.fillStyle = '#0c0c10'; g.beginPath(); g.arc(28.4, 30, 1.1, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(27.5, 28.8, .7, .7);
+}
+function vnAssets() {
+  if (VART) return;
+  VART = { bg: { atrium: dither(canvas2(160, 144, atriumBg)), sky: dither(canvas2(160, 144, skyBg)) }, p: {}, bird: dither(canvas2(70, 72, birdPaint), true) };
+  for (const k in PEOPLE) { VART.p[k] = {}; for (const ex of ['n', 'smile', 'sad', 'surprised']) VART.p[k][ex] = dither(canvas2(80, 110, personPaint(PEOPLE[k], ex)), true); }
+}
+function measure(s) { out.font = SERIF[0] + ' 100px ' + SERIF[2]; return out.measureText(s).width / 100 * SERIF[1]; }
+function vnWrap(s, w) { const lines = ['']; for (const word of s.split(' ')) { const l = lines[lines.length - 1]; if (l && measure(l + ' ' + word) > w) lines.push(word); else lines[lines.length - 1] = l ? l + ' ' + word : word; } return lines; }
+const vnText = nd => typeof nd.text === 'string' ? nd.text : nd.text[vn.date];
+const vnWho = nd => nd.who === '*' ? NAMES[vn.date] : nd.who;
+const vnC = nd => nd.C && nd.C.replace('*', vn.date);
+function vnGo(id, fx) {
+  if (fx) for (const k in fx) if (k === 'date') vn.date = fx.date; else vn.love[k] = (vn.love[k] || 0) + fx[k];
+  if (id === 'END') { deadT = 90; state = 'win'; play(vnFinale); return; }
+  const was = VN[vn.id].bg; vn.id = id; vn.ch = 0; vn.sel = 0; vn.lines = vnWrap(vnText(VN[id]), 140);
+  if (VN[id].bg !== was) { vn.fade = 1; vn.fadeCol = VN[id].bg === 'lift' || VN[id].bg === 'void' ? '0,0,0' : '255,250,240'; if (VN[id].bg === 'void') play(heartStop); }
+}
+function vnStart() { vn = { id: 'lift1', ch: 0, sel: 0, fade: 1, fadeCol: '0,0,0', t: 0, lines: [], love: {}, date: 'mira' }; vnGo('lift1'); vn.fade = 1; vn.fadeCol = '0,0,0'; }
+function vnStep() {
+  frames++; levelT++; vn.t++;
+  if (vn.fade > 0) { vn.fade = Math.max(0, vn.fade - .025); return; }
+  const nd = VN[vn.id], total = vn.lines.join(' ').length, done = vn.ch >= total;
+  if (!done) { const before = vn.ch | 0; vn.ch += 1.1; if ((vn.ch | 0) % 4 === 0 && (vn.ch | 0) !== before) play(tick); }
+  if (done && nd.choices) {
+    if (pressed.up || pressed.left) { vn.sel = (vn.sel + nd.choices.length - 1) % nd.choices.length; play(tick); }
+    if (pressed.down || pressed.right) { vn.sel = (vn.sel + 1) % nd.choices.length; play(tick); }
+  }
+  if (pressed.jump || pressed.start) {
+    if (!done) vn.ch = total;
+    else if (nd.choices) { play(chime); vnGo(nd.choices[vn.sel][1], nd.choices[vn.sel][2]); }
+    else { play(page); vnGo(nd.next); }
+  }
+}
+function drawLift(g) { // rising: the city's lights slide away below, the glass brightens toward dawn
+  const k = Math.min(1, vn.t / 600);
+  g.fillStyle = lin(g, 0, 0, 0, 144, [[0, `rgb(${30 + k * 200},${34 + k * 120},${64 + k * 60})`], [1, '#05060c']]); g.fillRect(0, 0, 160, 144);
+  for (let i = 0; i < 90; i++) { const x = hash(i) * 160, y = (hash(i + 50) * 260 + vn.t * (.4 + hash(i + 9) * .5)) % 260 - 60; g.fillStyle = ['#ffd27a', '#ff6ad0', '#6ae4ff', '#fff2c0'][i & 3]; g.globalAlpha = .7; g.fillRect(x, y, 1, 1.5); }
+  g.globalAlpha = 1; g.fillStyle = 'rgba(20,24,36,.9)';
+  g.fillRect(0, 0, 18, 144); g.fillRect(142, 0, 18, 144);
+  for (let y = (vn.t * .8) % 40 - 40; y < 144; y += 40) g.fillRect(18, y, 124, 2); // the shaft's girders going by
+  g.fillStyle = 'rgba(200,220,255,.07)'; g.beginPath(); g.moveTo(30, 0); g.lineTo(60, 0); g.lineTo(30, 144); g.lineTo(18, 144); g.fill();
+  g.fillStyle = '#c9a24a'; g.fillRect(17, 0, 1, 144); g.fillRect(142, 0, 1, 144);
+}
+function drawVN() {
+  vnOn = true; ctx.clearRect(0, 0, W, H);
+  const nd = VN[vn.id], g = vctx;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none';
+  if (nd.bg === 'lift') { g.setTransform(2, 0, 0, 2, 0, 0); drawLift(g); g.setTransform(1, 0, 0, 1, 0, 0); }
+  else if (nd.bg === 'void') { // back down there: one flickering lamp, and something on the floor under it
+    g.setTransform(2, 0, 0, 2, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, 160, 144);
+    const fl = hash(vn.t >> 3) > .15 ? 1 : .3, R2 = g.createRadialGradient(80, 70, 2, 80, 80, 60);
+    R2.addColorStop(0, `rgba(255,190,110,${.35 * fl})`); R2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = R2; g.fillRect(0, 0, 160, 144);
+    g.fillStyle = `rgba(255,220,160,${fl})`; g.beginPath(); g.arc(80, 30, 1.6, 0, 7); g.fill(); g.strokeStyle = '#222'; g.beginPath(); g.moveTo(80, 0); g.lineTo(80, 28); g.stroke();
+    g.fillStyle = `rgba(60,64,70,${.8 * fl})`; g.beginPath(); g.ellipse(80, 86, 14, 3.5, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(93, 85, 6, 1.6, -.2, 0, 7); g.fill();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  else g.drawImage(VART.bg[nd.bg], 0, 0);
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  if (nd.bg === 'atrium') for (let i = 0; i < 14; i++) { const a = (vn.t * .01 + hash(i) * 6.28); g.fillStyle = `rgba(255,248,220,${.3 + .3 * Math.sin(vn.t * .05 + i)})`; g.fillRect(10 + hash(i + 3) * 140 + Math.sin(a) * 4, 20 + (hash(i + 7) * 70 + vn.t * .05) % 70, .5, .5); } // dust in the sunlight
+  if (nd.bg === 'sky') for (let i = 0; i < 16; i++) { // the freed birds, flying off
+    const s = (vn.t * .3 + hash(i) * 200) % 220, x = 80 + (hash(i + 1) - .5) * s * 1.4, y = 70 - s * .35 + hash(i + 2) * 20, w = Math.sin(vn.t * .25 + i) * 1.6;
+    g.strokeStyle = 'rgba(40,30,50,.8)'; g.lineWidth = .7; g.beginPath(); g.moveTo(x - 2.5, y - w); g.lineTo(x, y); g.lineTo(x + 2.5, y - w); g.stroke();
+  }
+  const breath = Math.sin(vn.t * .03) * .6;
+  const C = vnC(nd);
+  if (C) { const [who, ex] = C.split(':'); g.drawImage(VART.p[who][ex], 32, 16 + breath, 96, 132); } // one of them at a time, face to face
+  g.filter = 'none';
+  if (nd.bird || nd.choices && vn.ch >= vn.lines.join(' ').length) g.drawImage(VART.bird, -6, 36, 70, 72);
+  const dark = nd.bg === 'void';
+  g.fillStyle = dark ? 'rgba(8,6,10,.92)' : 'rgba(250,246,236,.94)'; g.fillRect(4, 102, 152, 39); // the text box: ivory, ruled in gold (black, down there)
+  g.strokeStyle = dark ? '#3a3026' : '#c9a24a'; g.lineWidth = 1; g.strokeRect(4.5, 102.5, 151, 38); g.lineWidth = .4; g.strokeRect(6.5, 104.5, 147, 34);
+  g.fillStyle = '#c9a24a'; for (const [x, y] of [[4, 102], [154, 102], [4, 139], [154, 139]]) g.fillRect(x, y, 2, 2);
+  const who = vnWho(nd);
+  if (who) {
+    const w = who.length * 4.6 + 10; g.fillStyle = '#2a2030'; g.fillRect(9, 95, w, 9); g.strokeStyle = '#c9a24a'; g.lineWidth = .6; g.strokeRect(9.3, 95.3, w - .6, 8.4);
+    text(who, 14, 96.6, '#f2d488', 'left', CAPS);
+  }
+  let left = vn.ch | 0;
+  vn.lines.forEach((l, i) => { if (left > 0) text(l.slice(0, left), 11, 106 + i * 7.6, who ? '#2a2030' : dark ? '#8a7a6a' : '#5a4a60', 'left', who ? SERIF : ['italic 500', SERIF[1], SERIF[2]]); left -= l.length + 1; });
+  const done = vn.ch >= vn.lines.join(' ').length;
+  if (done && !nd.choices && (vn.t >> 4) & 1) { g.fillStyle = '#c9a24a'; g.beginPath(); g.moveTo(146, 134); g.lineTo(150, 134); g.lineTo(148, 136.5); g.fill(); }
+  if (done && nd.choices) nd.choices.forEach(([s, , fx], i) => { // the choices, centered over the scene; a heart by anyone you charmed
+    const y = 4 + i * 13.5, on = i === vn.sel;
+    g.fillStyle = on ? 'rgba(42,32,48,.95)' : 'rgba(250,246,236,.92)'; g.fillRect(18, y, 124, 12);
+    g.strokeStyle = '#c9a24a'; g.lineWidth = on ? 1 : .5; g.strokeRect(18.5, y + .5, 123, 11);
+    if (fx && fx.date && (vn.love[fx.date] || 0) >= 2) s = '♥ ' + s;
+    text(s, 80, y + 2.1, on ? '#f2d488' : '#2a2030', 'center', SERIF);
+  });
+  if (vn.fade > 0) { g.fillStyle = `rgba(${vn.fadeCol},${vn.fade})`; g.fillRect(0, 0, 160, 144); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+// its sounds: soft and expensive. A harp, strings, a little chime.
+function harp(m, at, vol) { const f = 440 * 2 ** ((m - 69) / 12); osc('triangle', f, f, at, 1.8, vol, .5, .003, 3000); osc('sine', f * 2, f * 2, at, .9, vol * .3, .5, .003); }
+const tick = at => osc('sine', 2400, 2300, at, .025, .006, .1, .002);
+const page = at => { noiz(at, .18, .03, 'bandpass', 3000, 1200, 1, .2, .02); harp(81, at, .02); };
+const chime = at => [74, 78, 81, 86].forEach((m, i) => harp(m, at + i * .06, .025));
+const heartStop = at => { osc('sine', 62, 38, at, .16, .3, 0, .004, 140); osc('sine', 58, 36, at + .27, .14, .2, 0, .004, 140); osc('sine', 60, 40, at + 1.6, .12, .08, 0, .004, 140); }; // two beats, then one faint one, then none
+const vnFinale = at => [62, 66, 69, 74, 78, 81, 86].forEach((m, i) => harp(m, at + i * .12, .03));
+const SUMMIT = [[50, [62, 66, 69, 73]], [47, [59, 62, 66, 69]], [43, [59, 62, 66, 67]], [45, [57, 61, 64, 69]]]; // Dmaj7 Bm7 Gmaj7 A
+
 let level = 0;
 function loadLevel(n) {
   level = n; C = PALETTES[n];
@@ -1259,6 +1637,7 @@ function loadLevel(n) {
   checks.push(0);
   LEVELS[n].build();
   if (LEVELS[n].fps) fpsLoad();
+  if (LEVELS[n].vn) vnAssets();
   phase = 'street'; boss = null; gun = null; lb = 0; katana = null; hasKatana = false; best = CPS[0]; camY = LONG - H;
   route = ROUTE.map(([y, x, s]) => ({ y, x, s, st: 0 })); // st: 0 waiting, 1 out, 2 knocked out
 }
@@ -1286,6 +1665,7 @@ let foes = [], bullets = [], fishGot = 0, fishAll = 0;
 
 function spawn() {
   if (LEVELS[level].fps) return fpsSpawn();
+  if (LEVELS[level].vn) return vnStart();
   if (LEVELS[level].arena) {
     for (const g of gang) if (g.r != null && !g.dead) route[g.r].st = 0; // they'll be back where they were
     gang = []; spits = []; bullets = []; parts = []; pops = [];
@@ -1424,6 +1804,7 @@ function step() {
   } else if (state === 'dead') {
     if (go) { spawn(); state = 'play'; }
   } else if (LEVELS[level].fps) fpsStep();
+  else if (LEVELS[level].vn) vnStep();
   else if (LEVELS[level].arena) arenaStep();
   else platformStep();
   for (const k in pressed) pressed[k] = false;
@@ -1581,7 +1962,7 @@ function box(x, y, w, h) { rect(x, y, w, h, 'k'); rect(x + 2, y + 2, w - 4, h - 
 const blink = () => (t >> 5) & 1;
 
 function draw() {
-  fpsOn = false;
+  fpsOn = false; vnOn = false;
   if (state === 'title') {
     cam = 0; drawWorld();
     box(8, 14, 144, 74);
@@ -1595,6 +1976,7 @@ function draw() {
     return;
   }
   if (LEVELS[level].fps) drawFps();
+  else if (LEVELS[level].vn) drawVN();
   else if (LEVELS[level].arena) { cam = 0; drawArena(); }
   else {
   cam = Math.round(Math.max(0, Math.min(COLS * T - W, p.x - 60)));
@@ -1603,7 +1985,7 @@ function draw() {
   else if (state !== 'dead' && state !== 'over') drawBird();
   drawHud();
   }
-  if (state === 'play' && levelT < 150 && !LEVELS[level].arena && !LEVELS[level].fps) { // the level's name, for a moment
+  if (state === 'play' && levelT < 150 && !LEVELS[level].arena && !LEVELS[level].fps && !LEVELS[level].vn) { // the level's name, for a moment
     box(16, 40, 128, 36);
     text('LEVEL ' + (level + 1), 80, 47, 'k', 'center');
     text(LEVELS[level].name, 80, 61, 'k', 'center');
@@ -1622,7 +2004,7 @@ function draw() {
     if (!deadT && blink()) text('PRESS START', 80, 100, 'k', 'center');
   } else if (state === 'win') {
     box(4, 16, 152, 104);
-    text('YOU MADE IT OUT', 80, 24, 'k', 'center');
+    text(LEVELS[level].vn ? 'ONLY MORNING' : 'YOU MADE IT OUT', 80, 24, 'k', 'center');
     text('LUNGFISH ' + fishGot + '/' + fishAll, 80, 40, 'k', 'center');
     text('TIME ' + clock(), 80, 52, 'k', 'center');
     text('Real shoebills', 80, 68, 'k', 'center');
@@ -1685,6 +2067,12 @@ const SONGS = [
     if (p.hp <= 2 && b % 2 === 0) heartbeat(at);
   } },
 ];
+SONGS.push({ bpm: 76, play(b, at, e) { // level 5: harp arpeggios over strings, Dmaj7 Bm7 Gmaj7 A, through the room's reverb
+  const i = b % 8, [root, ch] = SUMMIT[Math.floor(b / 8) % 4], arp = [ch[0], ch[1], ch[2], ch[3], ch[0] + 12, ch[3], ch[2], ch[1]];
+  harp(arp[i] + 12, at, .032);
+  if (i === 0) { osc('sine', 440 * 2 ** ((root - 81) / 12), 440 * 2 ** ((root - 81) / 12), at, e * 7.5, .08, .3, .2); pad(ch, at, e * 8, .007); }
+  if (b % 32 === 28 && Math.random() < .6) harp(ch[3] + 24, at, .012); // a high, far note now and then
+} });
 let droneEnd = 0;
 let audio = null, muted = false, beat = 0, nextAt = 0, noise = null, echo = null;
 function echoBus() { // a delay that feeds back into itself, for the GBA levels' echo
@@ -1809,7 +2197,7 @@ function frame(now) {
   draw(); present();
   requestAnimationFrame(frame);
 }
-document.fonts.load('8px "Press Start 2P"').finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
+Promise.all(['8px "Press Start 2P"', '600 8px Cinzel', '500 8px "Cormorant Garamond"', 'italic 500 8px "Cormorant Garamond"'].map(f => document.fonts.load(f))).finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
 </script>
 </body>
 </html>
