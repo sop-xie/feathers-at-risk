@@ -1062,9 +1062,11 @@ const chordAt = b => CHORDS[Math.min(Math.floor(b % 32 / 8) + (b % 32 >= 28 ? 1 
 const GROOVE = [69, 0, 72, 74, 0, 77, 74, 72,  74, 0, 70, 74, 77, 0, 81, 79,  77, 74, 70, 0, 67, 70, 74, 0,  73, 0, 76, 0, 79, 76, 73, 69];
 const GROOVE_CH = [[38, [62, 65, 69, 72]], [46, [62, 65, 69, 70]], [43, [62, 65, 67, 70]], [45, [61, 64, 67, 69]]];
 const BASSLINE = [0, 0, -1, 12, -1, 0, 10, 12]; // per eighth, above the root; -1 rests
-// Level 3, a boss-fight rush in E minor (Em C D B7), 150 bpm: pumping bass, arpeggios, then a lead
-const RUSH = [76, 0, 79, 76, 83, 0, 81, 79,  79, 0, 76, 72, 76, 79, 84, 0,  81, 0, 78, 74, 78, 81, 86, 0,  83, 0, 78, 75, 78, 81, 75, 71];
-const RUSH_CH = [[40, [64, 67, 71]], [36, [60, 64, 67]], [38, [62, 66, 69]], [35, [59, 63, 66, 69]]];
+// Level 3, the city: emo rock with a pretty side, 160 bpm in E minor. Verse: palm-muted guitars, a piano
+// arpeggio and strings (Em C G D). Chorus: open power chords, a crash, a soaring lead (C D Em B).
+const ROCK = [[40, [64, 67, 71]], [36, [60, 64, 67]], [43, [62, 67, 71]], [38, [62, 66, 69]],
+              [36, [60, 64, 67]], [38, [62, 66, 69]], [40, [64, 67, 71]], [35, [63, 66, 71]]]; // [bass root, chord] per bar
+const HOOK = [76, 0, 79, 0, 81, 79, 76, 74,  74, 0, 78, 0, 81, 0, 83, 81,  79, 0, 76, 0, 71, 74, 76, 0,  75, 0, 78, 0, 81, 0, 83, 0];
 const SONGS = [
   { bpm: 100, play(b, at, e) {
     const m = MELODY[b % MELODY.length], [root, notes] = chordAt(b);
@@ -1080,14 +1082,16 @@ const SONGS = [
     if (i === 0 || i === 4 || i === 5) kick(at);
     if (i & 1) hat(at);
   } },
-  { bpm: 150, play(b, at, e) {
-    const i = b % 8, [root, notes] = RUSH_CH[Math.floor(b / 8) % 4];
-    tone('square', root + (i & 1) * 12, at, e * .8, .025);
-    if (b % 64 < 32) tone('square', notes[b % notes.length] + 12, at, e * .7, .025, true);
-    else if (RUSH[b % 32]) tone('square', RUSH[b % 32], at, e * 1.2, .04, true);
-    if (i % 2 === 0) kick(at);
-    if (i === 2 || i === 6) snare(at);
-    hat(at);
+  { bpm: 160, play(b, at, e) {
+    const bar = Math.floor(b / 8) % 8, i = b % 8, chorus = bar >= 4, [root, ch] = ROCK[bar];
+    if (chorus) { if (i % 4 === 0 || i === 3) kick(at); if (i % 4 === 2) rsnare(at); hat(at); if (i === 0 && bar === 4) crash(at); }
+    else { if (i === 0 || i === 5) kick(at); if (i === 4) rsnare(at); if (i % 2 === 0) hat(at); if (i === 0 && bar === 0) crash(at); }
+    tone('triangle', root, at, e * .9, .13); // the bass drives straight eighths
+    const power = [root + 12, root + 19, root + 24];
+    if (chorus) guitar(power, at, e * .95, .022, false); else guitar(power, at, e * .45, .016, true);
+    if (i === 0) pad(ch, at, e * 8, chorus ? .011 : .008);
+    if (!chorus) { piano(ch[(i * 2) % ch.length] + 12, at, .03); piano(ch[(i * 2 + 1) % ch.length] + 12, at + e / 2, .024); }
+    else if (HOOK[(bar - 4) * 8 + i]) lead(HOOK[(bar - 4) * 8 + i], at, e * 1.7, .03);
   } },
 ];
 let audio = null, muted = false, beat = 0, nextAt = 0, noise = null, echo = null;
@@ -1104,6 +1108,39 @@ function tone(type, midi, at, len, vol, wet) {
   g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + len * .9);
   o.connect(g).connect(audio.destination); if (wet) g.connect(echoBus()); o.start(at); o.stop(at + len);
 }
+let fuzz = null; // the guitar's distortion curve
+function guitar(midis, at, len, vol, muted) { // detuned saws through fuzz: palm-muted, or ringing open
+  if (!fuzz) { fuzz = new Float32Array(1025); for (let i = 0; i < 1025; i++) fuzz[i] = Math.tanh((i / 512 - 1) * 6); } // odd length: silence maps to exactly 0
+  const sh = audio.createWaveShaper(), f = audio.createBiquadFilter(), g = audio.createGain();
+  sh.curve = fuzz; f.type = 'lowpass'; f.frequency.value = muted ? 1100 : 3000;
+  g.gain.value = 0; g.gain.setValueAtTime(vol, at); g.gain.setValueAtTime(vol, at + len * .7); g.gain.exponentialRampToValueAtTime(.001, at + len);
+  sh.connect(f).connect(g).connect(audio.destination);
+  for (const m of midis) for (const d of [-7, 7]) {
+    const o = audio.createOscillator(), pre = audio.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = d; pre.gain.value = .35;
+    o.connect(pre).connect(sh); o.start(at); o.stop(at + len);
+  }
+}
+function pad(midis, at, len, vol) { // soft strings that swell in, with echo
+  const f = audio.createBiquadFilter(), g = audio.createGain();
+  f.type = 'lowpass'; f.frequency.value = 1600;
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(vol, at + .3); g.gain.setValueAtTime(vol, at + len - .2); g.gain.linearRampToValueAtTime(.0001, at + len);
+  f.connect(g).connect(audio.destination); g.connect(echoBus());
+  for (const m of midis) for (const d of [-9, 9]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = d; o.connect(f); o.start(at); o.stop(at + len); }
+}
+function piano(m, at, vol) { tone('triangle', m, at, .6, vol, true); tone('sine', m + 12, at, .3, vol * .4); }
+function lead(m, at, len, vol) { // a singing lead: square and its octave below, vibrato, echo
+  const f = audio.createBiquadFilter(), g = audio.createGain(), l = audio.createOscillator(), lg = audio.createGain();
+  f.type = 'lowpass'; f.frequency.value = 2600; l.frequency.value = 5.5; lg.gain.value = 14;
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(vol, at + .03); g.gain.setValueAtTime(vol, at + len * .6); g.gain.exponentialRampToValueAtTime(.001, at + len);
+  f.connect(g).connect(audio.destination); g.connect(echoBus()); l.connect(lg); l.start(at); l.stop(at + len);
+  for (const [type, k, v] of [['square', 0, 1], ['triangle', -12, .8]]) {
+    const o = audio.createOscillator(), ov = audio.createGain(); o.type = type; o.frequency.value = 440 * 2 ** ((m + k - 69) / 12); ov.gain.value = v;
+    lg.connect(o.detune); o.connect(ov).connect(f); o.start(at); o.stop(at + len);
+  }
+}
+const rsnare = at => { hiss(at, .15, .14, 2000, 1200, .7); sweep('triangle', 220, 140, at, .08, .1); }; // a fat rock snare
+const crash = at => hiss(at, 1.4, .06, 7000, 3500, .5);
 const kick = at => sweep('sine', 150, 40, at, .15, .12);
 const snare = at => hiss(at, .12, .08, 2500, 1500, .8);
 const hat = at => hiss(at, .03, .025, 8000, 8000, 1);
