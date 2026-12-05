@@ -49,7 +49,7 @@ const PALETTES = [
     FIRE: { o: '#ffd23a', r: '#ff6a1a', c: '#b02a10' },
   } },
   { ...THEME, k: '#120818', m: '#5c2d8c', p: '#a678d6', h: '#f2dcf5', n: '#22e4f0', sp: {
-    BIRD: { k: '#141020', m: '#8a9ab0', p: '#e8d48a', h: '#fff2a0' },
+    BIRD: { k: '#141020', m: '#8a9ab0', p: '#cdb27a', h: '#fff2a0', b: '#cdb27a', o: '#9a8250', r: '#a2b0c2', c: '#c4d0de' },
     GANG: { k: '#120818', m: '#7a3cff', p: '#f0c090', h: '#ffffff' },
     SHOOTER: { k: '#120818', m: '#e8344a', p: '#c88a5a', h: '#2a2a2a', c: '#9aa4b0' },
     FISH: { k: '#3a1408', m: '#ff8a3a', h: '#ffe08a' },
@@ -173,20 +173,52 @@ const HUNTER = sprite([ // a hunter standing his ground, rifle aimed left
   '...kk.kk....',
 ], 'HUNTER');
 
-const BIRD_TOP = sprite([ // seen from above, bill pointing right
-  '...kkkkk........',
-  '..kmmmmmkk......',
-  '.kmpppmmmmk.....',
-  'kmpmmmmmmmkkkk..',
-  'kmmmmmmmkmmmkppk',
-  'kmmmmmmmkmhmpppk',
-  'kmmmmmmmkmmmkppk',
-  'kmpmmmmmmmkkkk..',
-  '.kmpppmmmmk.....',
-  '..kmmmmmkk......',
-  '...kkkkk........',
-  '................',
-], 'BIRD');
+// the city is seen from above, GBA style: from behind, the huge bill sticks out past the head; from the front it hangs over the chest
+const UP_ROWS = [ // b bill, o its ridge, r the big head, c wing edges
+  '.....kkkk.....',
+  '....kboobk....',
+  '...kbboobbk...',
+  '...kbboobbk...',
+  '..kbbboobbbk..',
+  '..kbbboobbbk..',
+  '..kkbboobbkk..',
+  '.krrkkkkkkrrk.',
+  '.krrrrrrrrrrk.',
+  '.krrrrrrrrrrk.',
+  '..krrrrrrrrk..',
+  '...kmmmmmmk...',
+  '..kkcmmmmckk..',
+  '.kmcmmmmmmcmk.',
+  'kmcmmmmmmmmcmk',
+  'kmcmmmmmmmmcmk',
+  'kmccmmmmmmccmk',
+  '.kmmmmmmmmmmk.',
+  '..kmmkkkkmmk..',
+];
+const DOWN_ROWS = [
+  '....kkkkkk....',
+  '...kmmmmmmk...',
+  '..kmmmmmmmmk..',
+  '..kmhkmmkhmk..',
+  '..kmmkbbkmmk..',
+  '.kkmkbbbbkmkk.',
+  'kmmkbbbbbbkmmk',
+  'kmmkbbbbbbkmmk',
+  'kmckbbbbbbkcmk',
+  'kmckbbbbbbkcmk',
+  'kmcmkbbbbkmcmk',
+  'kmmmkbkkbkmmmk',
+  'kmmmmkkkkmmmmk',
+  '.kmmmmmmmmmmk.',
+  '..kmmmmmmmmk..',
+  '...kkmmmmkk...',
+  '....kmmmmk....',
+  '.....kkkk.....',
+];
+const BIRD_UP = sprite([...UP_ROWS, '...kk....kk...', '..kk......kk..'], 'BIRD');
+const BIRD_UP_B = sprite([...UP_ROWS, '....kk..kk....', '....k....k....'], 'BIRD');
+const BIRD_DOWN = sprite([...DOWN_ROWS, '...kk....kk...', '..kk......kk..'], 'BIRD');
+const BIRD_DOWN_B = sprite([...DOWN_ROWS, '....kk..kk....', '....k....k....'], 'BIRD');
 const GANG_ROWS = [ // a trafficker in a sharp suit, seen from the front
   '...kkkk...',
   '..kkkkkk..',
@@ -218,7 +250,7 @@ function present() {
   out.imageSmoothingEnabled = false;
   out.drawImage(lo, 0, 0, cv.width, cv.height);
   out.font = 8 * K + 'px "Press Start 2P"'; out.textBaseline = 'top';
-  for (const [s, x, y, col, align] of texts) { out.textAlign = align; out.fillStyle = C[col]; out.fillText(s, x * K, y * K); }
+  for (const [s, x, y, col, align] of texts) { out.textAlign = align; out.fillStyle = C[col] || col; out.fillText(s, x * K, y * K); }
   texts = [];
 }
 
@@ -263,173 +295,303 @@ const LEVELS = [
     mat(153, 154, 12); fishAt(11, 153);
     ground(157, COLS - 1); checks.push(157); egg(165); fire(172); fishAt(12, 172); net(180, 1); fishAt(13, 184); hunter(190); egg(198);
   } },
-  { name: 'NEON CITY 2077', arena: true, build() {} }, // not a platformer: a top-down street fight, see arenaStep()
+  { name: 'NEON CITY 2077', arena: true, build() {} }, // not a platformer: a top-down brawl up a street, see arenaStep()
 ];
-// ---------- level 3, Neon City: a top-down street fight. Spit down the traffickers' gangs, then their Kingpin ----------
-const TOP = 24, BOT = 132; // the street, between the sidewalks
-const CARS = [ // parked cars: cover from bullets, for you and for them
-  { x: 14, y: 64, w: 22, h: 11, col: '#e8344a', roof: '#8a1a2a' },
-  { x: 122, y: 72, w: 22, h: 11, col: '#22a4f0', roof: '#145a8a' },
-  { x: 68, y: 100, w: 22, h: 11, col: '#f2c230', roof: '#9a7414' },
-];
-const WAVES = [[5, 0], [4, 3], [5, 5]]; // [walkers, shooters]
-let gang = [], spits = [], boss = null, wave = 0, queue = [], spawnT = 0, banner = 0, bannerText = '';
+// ---------- level 3, Neon City: a top-down brawl up a wrecked street to the Kingpin's tower ----------
+const LONG = 1100, SIDE = 16, PLAZA = 140, DOOR = 72; // the street's length; the buildings either side; the tower's plaza; its doors
+const OBST = [ // the wreckage of the city, all solid
+  ['dumpster', 18, 1000, 14, 10], ['hovercar', 52, 960, 12, 22], ['barrier', 92, 905, 32, 6], ['vend', 130, 870, 10, 14],
+  ['pylon', 72, 830, 8, 8], ['hovercar', 104, 770, 12, 22], ['crate', 34, 742, 10, 10], ['crate', 44, 748, 10, 10],
+  ['barrier', 40, 680, 32, 6], ['vend', 18, 640, 10, 14], ['hovercar', 84, 612, 22, 12], ['pylon', 120, 560, 8, 8],
+  ['dumpster', 128, 520, 14, 10], ['barrier', 86, 470, 32, 6], ['hovercar', 40, 428, 12, 22], ['crate', 110, 400, 10, 10],
+  ['vend', 130, 350, 10, 14], ['barrier', 32, 320, 32, 6], ['hovercar', 96, 270, 22, 12], ['pylon', 56, 230, 8, 8],
+  ['dumpster', 18, 190, 14, 10], ['crate', 120, 180, 10, 10],
+].map(([kind, x, y, w, h], i) => ({ kind, x, y, w, h, i }));
+const ROUTE = [[930, 60, 0], [905, 40, 0], [840, 100, 1], [760, 70, 0], [720, 120, 0], [650, 60, 1], [600, 40, 0], [580, 110, 0],
+  [520, 60, 1], [450, 110, 1], [400, 70, 0], [380, 40, 0], [300, 100, 1], [250, 40, 0], [230, 110, 0], [200, 70, 1]]; // [y, x, shooter]
+const CPS = [1080, 780, 480]; // checkpoints, each at a crosswalk
+const VENTS = [[60, 1010], [100, 860], [44, 700], [90, 540], [60, 370], [110, 220]];
+const PUDDLES = [[40, 980, '#ff3ad0'], [96, 820, '#22e4f0'], [60, 560, '#f2c230'], [100, 340, '#ff3ad0'], [70, 150, '#22e4f0']];
+const NEON = ['#ff3ad0', '#22e4f0', '#f2c230', '#e8344a', '#7aff5a'];
+let gang = [], spits = [], parts = [], pops = [], route = [], boss = null, katana = null, hasKatana = false;
+let phase = 'street', queue = [], spawnT = 0, banner = 0, bannerText = '', camY = 0, best = 0, freeze = 0, shake = 0, gotT = 0;
 const inRect = (x, y, o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
-const blocked = (x, y, w, h) => x < 2 || x + w > W - 2 || y < TOP || y + h > BOT
-  || CARS.some(c => x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y);
+const blocked = (x, y, w, h) => x < SIDE || x + w > W - SIDE || y < 44 || y + h > LONG || (phase !== 'street' && y + h > PLAZA)
+  || OBST.some(o => x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y);
 function slide(o, dx, dy) { if (!blocked(o.x + dx, o.y, o.w, o.h)) o.x += dx; if (!blocked(o.x, o.y + dy, o.w, o.h)) o.y += dy; }
-function chase(o, vx, vy) { // walks that way, and around a car that's in the way
+function chase(o, vx, vy) { // walks that way, and around whatever is in the way
   const x = o.x, y = o.y; slide(o, vx, vy);
   if (Math.abs(o.x - x) + Math.abs(o.y - y) > Math.hypot(vx, vy) * .5) return;
   o.around ||= Math.random() < .5 ? -.5 : .5;
   const bx = o.x, by = o.y;
   if (Math.abs(vx) > Math.abs(vy)) slide(o, 0, o.around); else slide(o, o.around, 0);
-  if (o.x === bx && o.y === by) o.around = -o.around; // a wall that way too: try the other
+  if (o.x === bx && o.y === by) o.around = -o.around;
 }
 const shoot = (x, y, a, v) => bullets.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 400 });
-function startWave(n) {
-  wave = n; gang = []; bullets = []; spawnT = Math.max(60, 160 - levelT); // waits for the level's name to go
-  if (n < WAVES.length) {
-    const [a, b] = WAVES[n];
-    queue = [...Array(a).fill(false), ...Array(b).fill(true)].sort(() => Math.random() - .5);
-    banner = 90; bannerText = 'WAVE ' + (n + 1);
-  } else {
-    queue = []; banner = 120; bannerText = 'THE KINGPIN';
-    boss ??= { x: 68, y: 26, w: 24, h: 24, hp: 40, vol: 0, dir: 1, flash: 0, dead: 0 };
-    boss.cool = 150;
-  }
+function burst(x, y, n, cols, v) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = v * (.5 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 15 + Math.random() * 15, col: cols[i % cols.length] }); }
 }
-function spawnGangster(shooter) {
-  let x = Math.random() < .5 ? 2 : W - 12;
-  if (Math.abs(x - p.x) < 40) x = x < 80 ? W - 12 : 2; // never right on top of you
-  let y; do y = TOP + Math.random() * (BOT - TOP - 11); while (blocked(x, y, 8, 11));
-  gang.push({ x, y, w: 8, h: 11, hp: shooter ? 2 : 1, shooter, cool: 90 + Math.random() * 40, flash: 0, dead: 0, face: 1 });
+function free(x, y) { for (let i = 0; i < 14 && blocked(x, y, 8, 11); i++) x = SIDE + 2 + (x - SIDE + 8) % (W - 2 * SIDE - 12); return x; }
+function addGang(x, y, shooter, r) {
+  gang.push({ x: free(x, y), y, w: 8, h: 11, hp: shooter ? 2 : 1, shooter, cool: 90 + Math.random() * 40, flash: 0, dead: 0, face: 1, r, z: 0, vz: 0 });
+}
+function ko(g) { // knocked out: make it unmistakable
+  g.dead = 1; g.vz = -1.8; freeze = 4; shake = 6; play(pow);
+  burst(g.x + 4, g.y + 5, 12, ['#9fe8ff', '#ffffff', '#ff3ad0'], 1.6);
+  pops.push({ s: 'KO!', x: g.x + 4, y: g.y - 4, t: 45 });
+  if (g.r != null) route[g.r].st = 2;
+  if (Math.random() < .5) fish.push({ x: g.x, y: g.y + 4, got: false });
+}
+function startPhase(ph) {
+  phase = ph; spawnT = 60; bullets = [];
+  if (ph === 'wave') { gang = gang.filter(g => !g.dead && g.y + g.h <= PLAZA); queue = [0, 0, 0, 0, 1, 1].sort(() => Math.random() - .5); banner = 90; bannerText = 'GUARDS!'; }
+  else if (ph === 'boss') {
+    queue = []; banner = 120; bannerText = 'THE KINGPIN';
+    boss ??= { w: 16, h: 16, hp: 30, flash: 0, dead: 0, far: 0, ax: 0, ay: 1 };
+    Object.assign(boss, { x: DOOR + 2, y: 48, st: 'rest', t: 90 }); // walks out of his tower
+  } else if (ph === 'rush') { gang = []; queue = [0, 0, 0, 0, 0, 0, 1, 1]; banner = 90; bannerText = 'SLICE THEM!'; }
 }
 function arenaStep() {
   frames++; levelT++;
+  if (shake) shake--;
+  for (const q of parts) { q.x += q.vx; q.y += q.vy; q.vx *= .9; q.vy *= .9; q.life--; }
+  parts = parts.filter(q => q.life > 0);
+  for (const q of pops) q.t--;
+  pops = pops.filter(q => q.t > 0);
+  if (freeze) { freeze--; return; } // hit stop: every blow lands with weight
   if (banner) banner--;
+  if (phase === 'got') { if (--gotT <= 0) startPhase('rush'); return; } // holding the katana up high
   const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-  if (dx || dy) { p.fx = dx; p.fy = dy; const v = dx && dy ? .74 : 1.05; slide(p, dx * v, dy * v); }
+  if (dx || dy) {
+    p.fx = dx; p.fy = dy; p.dir = dx ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); p.step++;
+    const v = dx && dy ? .74 : 1.05; slide(p, dx * v, dy * v);
+  }
   if (p.inv) p.inv--;
   if (p.cool) p.cool--;
-  if (keys.jump && !p.cool) { // spit, held for a stream of it
-    const n = Math.hypot(p.fx, p.fy);
-    spits.push({ x: p.x + 4 + p.fx / n * 8, y: p.y + 4 + p.fy / n * 8, vx: p.fx / n * 2.6, vy: p.fy / n * 2.6, life: 70 });
-    p.cool = 14; play(ptoo);
+  if (p.slash) p.slash--;
+  const n = Math.hypot(p.fx, p.fy), ux = p.fx / n, uy = p.fy / n;
+  if (keys.jump && !p.cool) {
+    if (hasKatana) { p.slash = 10; p.cool = 20; play(swish); }
+    else { spits.push({ x: p.x + 4 + ux * 8, y: p.y + 4 + uy * 8, vx: ux * 2.6, vy: uy * 2.6, life: 70 }); p.cool = 14; play(ptoo); }
   }
+  if (p.slash === 9 || p.slash === 5) for (const g of gang) // the katana's arc, in front of you
+    if (!g.dead && Math.hypot(g.x + 4 - (p.x + 4 + ux * 10), g.y + 5 - (p.y + 5 + uy * 10)) < 15) { burst(g.x + 4, g.y + 5, 6, ['#ffffff', '#22e4f0'], 2); ko(g); }
   for (const s of spits) {
     s.x += s.vx; s.y += s.vy; s.life--;
-    if (CARS.some(c => inRect(s.x, s.y, c))) { s.life = 0; continue; }
+    if (s.y < camY || s.y > camY + H || OBST.some(o => inRect(s.x, s.y, o))) { s.life = 0; burst(s.x, s.y, 3, ['#9fe8ff'], .8); continue; }
     for (const g of gang) if (!g.dead && s.life && inRect(s.x, s.y, { x: g.x - 1, y: g.y - 1, w: g.w + 2, h: g.h + 2 })) {
-      s.life = 0; g.flash = 8; slide(g, s.vx * 2, s.vy * 2); play(splat);
-      if (--g.hp <= 0) { g.dead = 1; if (Math.random() < .6) fish.push({ x: g.x, y: g.y + 4, got: false }); }
+      s.life = 0; g.flash = 8; slide(g, s.vx * 2, s.vy * 2); burst(s.x, s.y, 5, ['#9fe8ff', '#ffffff'], 1.2); freeze = 2; play(splat);
+      if (--g.hp <= 0) ko(g);
     }
-    if (boss && !boss.dead && s.life && inRect(s.x, s.y, boss)) {
-      s.life = 0; boss.flash = 6; play(splat);
-      if (--boss.hp <= 0) { boss.dead = 1; bullets = []; play(at => { laugh(at); bang(at + .3); bang(at + .7); }); }
+    if (phase === 'boss' && !boss.dead && s.life && inRect(s.x, s.y, boss)) {
+      s.life = 0; boss.flash = 6; burst(s.x, s.y, 5, ['#9fe8ff', '#ffffff'], 1.2); freeze = 2; play(splat);
+      boss.hp -= boss.st === 'rest' ? 2 : 1; // hits harder while he's catching his breath
+      if (boss.hp <= 0) {
+        boss.hp = 0; boss.dead = 1; freeze = 14; shake = 26; bullets = [];
+        burst(boss.x + 8, boss.y + 8, 30, ['#ffffff', '#f2c230', '#ff3ad0', '#22e4f0'], 2.4);
+        pops.push({ s: 'K.O.!', x: boss.x + 8, y: boss.y - 12, t: 90 });
+        play(at => { pow(at); laugh(at + .3); bang(at + .5); });
+      }
     }
   }
   spits = spits.filter(s => s.life > 0);
   for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) { f.got = true; play(chirp); }
-  if (queue.length && --spawnT <= 0) { spawnGangster(queue.pop()); spawnT = 45; }
+  if (phase === 'street') {
+    route.forEach((r, i) => { if (!r.st && r.y > camY - 4 && r.y < camY + H - 16) { r.st = 1; addGang(r.x, r.y, !!r.s, i); } });
+    for (const c of CPS) if (p.y < c && best >= c) play(ding);
+    best = Math.min(best, p.y);
+    if (p.y + p.h < PLAZA - 12) startPhase('wave'); // the gate shuts behind you
+  } else if (queue.length && --spawnT <= 0) { addGang(DOOR + 4 + Math.random() * 8, 46, !!queue.pop()); spawnT = phase === 'rush' ? 30 : 45; }
   for (const g of gang) {
-    if (g.dead) { g.dead++; continue; }
+    if (g.dead) { g.dead++; if (g.dead < 40) { g.z += g.vz; g.vz += .15; if (g.z > 0) { g.z = 0; g.vz *= -.4; } } continue; }
     if (g.flash) g.flash--;
-    const ex = p.x + 4 - (g.x + 4), ey = p.y + 4 - (g.y + 5), d = Math.hypot(ex, ey) || 1;
+    const ex = p.x + 4 - (g.x + 4), ey = p.y + 5 - (g.y + 5), d = Math.hypot(ex, ey) || 1;
     g.face = ex < 0 ? -1 : 1;
-    if (g.shooter) { // keeps its distance and fires slow aimed shots, never point-blank
+    if (g.shooter) { // keeps its distance and fires slow aimed shots: never point-blank, never from off screen
       const want = d > 70 ? .4 : d < 45 ? -.4 : 0;
       if (want) chase(g, ex / d * want, ey / d * want);
-      if (--g.cool <= 0 && d > 30) { g.cool = 120; shoot(g.x + 4, g.y + 5, Math.atan2(ey, ex), .9); play(bang); }
+      if (--g.cool <= 0 && d > 30 && g.y > camY + 12 && g.y < camY + H - 8) { g.cool = 120; shoot(g.x + 4, g.y + 5, Math.atan2(ey, ex), .9); play(bang); }
     } else chase(g, ex / d * .5, ey / d * .5);
     if (!p.inv && hits(g.x + 1, g.y + 1, g.w - 2, g.h - 2)) die('GRABBED', thud);
   }
-  gang = gang.filter(g => g.dead < 30);
-  if (boss && !boss.dead) {
-    if (boss.flash) boss.flash--;
-    const angry = boss.hp <= 20;
-    boss.x += boss.dir * (angry ? .7 : .4);
-    if (boss.x < 8 || boss.x > W - 8 - boss.w) boss.dir = -boss.dir;
-    if (--boss.cool <= 0) { // fans of bullets aimed at you; every 4th volley a full ring
-      boss.cool = angry ? 75 : 105; boss.vol++;
-      const bx = boss.x + 12, by = boss.y + 20, a = Math.atan2(p.y + 4 - by, p.x + 4 - bx);
-      if (boss.vol % 4 === 0) for (let i = 0; i < 12; i++) shoot(bx, by, i * Math.PI / 6 + boss.vol, .7);
-      else for (let i = -2; i <= 2; i++) shoot(bx, by, a + i * .28, .9);
-      play(bang);
-    }
-    if (!p.inv && hits(boss.x + 2, boss.y + 2, boss.w - 4, boss.h - 4)) die('GRABBED', thud);
-  }
+  gang = gang.filter(g => g.dead < 90);
+  if (phase === 'boss' && !boss.dead) bossStep();
   for (const b of bullets) {
     b.x += b.vx; b.y += b.vy; b.life--;
-    if (b.x < 0 || b.x > W || b.y < TOP - 4 || b.y > BOT || CARS.some(c => inRect(b.x, b.y, c))) b.life = 0;
+    if (b.x < SIDE || b.x > W - SIDE || b.y < camY + 11 || b.y > camY + H || OBST.some(o => inRect(b.x, b.y, o))) b.life = 0;
     else if (!p.inv && hits(b.x - 1, b.y - 1, 3, 3)) die('SHOT', bang);
   }
   bullets = bullets.filter(b => b.life > 0);
+  if (phase === 'street') camY = Math.max(0, Math.min(LONG - H, p.y - 84));
+  else camY = Math.max(0, camY - 1.5); // settles on the plaza
   if (state !== 'play') return;
-  if (boss) {
-    if (boss.dead && ++boss.dead > 150) {
-      fishGot += fish.filter(f => f.got).length; fishAll += fish.length; deadT = 40; play(jingle); state = 'win';
-    }
-  } else if (!queue.length && gang.every(g => g.dead)) startWave(wave + 1);
+  if (phase === 'boss' && boss.dead && ++boss.dead === 70) { katana = { x: boss.x + 1, y: boss.y + 10 }; phase = 'katana'; }
+  if (katana && hits(katana.x, katana.y - 3, 14, 7)) { // picked up: held high, a fanfare
+    katana = null; hasKatana = true; phase = 'got'; gotT = 170; p.dir = 'down'; play(fanfare);
+  }
+  if ((phase === 'wave' || phase === 'rush') && !queue.length && gang.every(g => g.dead)) {
+    if (phase === 'wave') startPhase('boss');
+    else { fishGot += fish.filter(f => f.got).length; fishAll += fish.length; deadT = 40; play(jingle); state = 'win'; }
+  }
+}
+function bossStep() { // walks you down, raises his katana (the tell), dashes, then has to catch his breath
+  const b = boss, angry = b.hp <= 15;
+  if (b.flash) b.flash--;
+  const ex = p.x + 4 - (b.x + 8), ey = p.y + 5 - (b.y + 8), d = Math.hypot(ex, ey) || 1;
+  if (b.st === 'walk') {
+    const v = angry ? .6 : .45; chase(b, ex / d * v, ey / d * v);
+    if (d < 36) { b.st = 'wind'; b.t = angry ? 26 : 36; pops.push({ s: '!', x: b.x + 8, y: b.y - 12, t: b.t }); }
+    else if (++b.far > 150) { b.far = 0; for (let i = -1; i <= 1; i++) shoot(b.x + 8, b.y + 8, Math.atan2(ey, ex) + i * .3, .9); play(swish); } // throws stars at a distance
+  } else if (b.st === 'wind') {
+    if (b.t === 8) { b.ax = ex / d; b.ay = ey / d; } // aims a moment early, so you can step aside
+    if (--b.t <= 0) { b.st = 'dash'; b.t = 16; play(swish); }
+  } else if (b.st === 'dash') {
+    chase(b, b.ax * 2.6, b.ay * 2.6);
+    if (!p.inv && Math.hypot(b.x + 8 + b.ax * 12 - (p.x + 4), b.y + 8 + b.ay * 12 - (p.y + 5)) < 12) die('SLICED', slice);
+    if (--b.t <= 0) { b.st = 'rest'; b.t = angry ? 30 : 45; }
+  } else if (--b.t <= 0) b.st = 'walk';
+  if (!p.inv && hits(b.x + 2, b.y + 2, b.w - 4, b.h - 4)) die('GRABBED', thud);
 }
 
-function car(c) {
-  rect(c.x, c.y, c.w, c.h, '#120818'); rect(c.x + 1, c.y + 1, c.w - 2, c.h - 2, c.col);
-  rect(c.x + 5, c.y + 2, 11, 7, c.roof); rect(c.x + 16, c.y + 2, 2, 7, '#88e8ff'); rect(c.x + 4, c.y + 2, 1, 7, '#88e8ff');
-  rect(c.x + c.w - 1, c.y + 1, 1, 2, '#fff7c0'); rect(c.x + c.w - 1, c.y + c.h - 3, 1, 2, '#fff7c0');
-  rect(c.x, c.y + 1, 1, 2, '#ff3a3a'); rect(c.x, c.y + c.h - 3, 1, 2, '#ff3a3a');
+// drawing the city
+function building(x0, side, y0, y1) { // a wall of city along the street, tall neon signs on it
+  rect(x0, y0, SIDE, y1 - y0, '#1a0e2c');
+  for (let y = Math.floor(y0 / 8) * 8; y < y1; y += 8) for (let x = 2; x < SIDE - 2; x += 5) if (hash(x * 7 + y + side * 3) > .55) rect(x0 + x, y + 2, 2, 3, hash(y + x) > .8 ? '#f2c230' : '#3a2a5a');
+  for (let s = Math.floor(y0 / 120) * 120 - 120 + side * 60; s < y1; s += 120) {
+    const col = NEON[Math.floor(hash(s + side) * 5)], off = hash((t >> 2) + s) > .95;
+    rect(x0 + 2, s, SIDE - 4, 44, '#120818'); rect(x0 + 3, s + 1, SIDE - 6, 42, off ? '#2a1840' : col);
+    for (let g = s + 4; g < s + 40; g += 7) { rect(x0 + 5, g, SIDE - 10, 1, '#120818'); rect(x0 + 5 + Math.floor(hash(g) * 4), g + 2, 2, 3, '#120818'); }
+  }
 }
-function drawBoss() { // the Kingpin: white suit, gold chain, shades
-  const X = Math.round(boss.x), Y = Math.round(boss.y), white = boss.flash && (t & 2);
+function drawStreet() {
+  const y0 = Math.floor(camY), y1 = y0 + H;
+  rect(SIDE, y0, W - 2 * SIDE, H, '#2a2440'); // asphalt
+  for (let i = Math.floor(y0 / 3); i < y1 / 3; i++) rect(30 + Math.floor(hash(i) * 100), i * 3, 1, 1, '#3a3256');
+  for (const x of [SIDE, W - SIDE - 14]) { rect(x, y0, 14, H, '#4e4466'); rect(x + 7, y0, 1, H, '#3e3656'); for (let y = Math.floor(y0 / 8) * 8; y < y1; y += 8) rect(x, y, 14, 1, '#3e3656'); }
+  rect(29, y0, 1, H, '#8a84a0'); rect(130, y0, 1, H, '#8a84a0'); rect(32, y0, 1, H, '#f2c230'); rect(127, y0, 1, H, '#f2c230');
+  for (let y = Math.floor(y0 / 16) * 16; y < y1; y += 16) rect(79, y, 2, 8, '#d8d0e8');
+  for (const c of CPS) for (let x = 36; x < 124; x += 8) rect(x, c - 22, 5, 14, '#cfc8e0'); // a crosswalk at each checkpoint
+  for (const [x, y, col] of PUDDLES) { rect(x, y, 18, 5, '#1c1630'); rect(x + 4 + ((t >> 4) & 1), y + 2, 7, 1, col); }
+  for (const [x, y] of VENTS) {
+    rect(x, y, 8, 4, '#16101f'); rect(x + 1, y + 1, 6, 2, '#3a3256');
+    for (let k = 0; k < 3; k++) { const a = (t + k * 20 + x) % 60; rect(x + 2 + Math.round(Math.sin((a + k) * .2) * 2), y - a / 3, 3 + a / 20, 2, a < 35 ? '#8a84a0' : '#5a5070'); }
+  }
+  if (y0 < PLAZA + 4) { // the plaza and the Kingpin's tower
+    rect(SIDE, 44, W - 2 * SIDE, PLAZA - 44, '#2c2244');
+    for (let x = SIDE; x < W - SIDE; x += 12) rect(x, 44, 1, PLAZA - 44, '#3a2e58');
+    for (let y = 44; y < PLAZA; y += 12) rect(SIDE, y, W - 2 * SIDE, 1, '#3a2e58');
+    for (let a = 0; a < 6.28; a += .08) rect(80 + Math.cos(a) * 26, 92 + Math.sin(a) * 13, 2, 1, '#ff3ad0');
+    rect(SIDE, 0, W - 2 * SIDE, 44, '#140a26');
+    for (let x = SIDE; x < W - SIDE; x += 8) for (let y = 0; y < 40; y += 6) rect(x + 1, y + 1, 6, 4, hash(x * 3 + y) > .7 ? '#3a2a6a' : '#22184a');
+    rect(SIDE, 42, W - 2 * SIDE, 2, '#ff3ad0');
+    rect(44, 13, 72, 9, '#f2c230'); for (let x = 47; x < 112; x += 6) rect(x, 15, 3, 5, '#140a26');
+    rect(DOOR - 4, 26, 24, 18, '#22e4f0'); rect(DOOR - 2, 28, 20, 16, '#05030a'); rect(DOOR + 8, 28, 1, 16, '#22e4f0');
+    if (phase !== 'street') { // the laser gate shut behind you
+      rect(SIDE, PLAZA - 2, 3, 6, '#120818'); rect(W - SIDE - 3, PLAZA - 2, 3, 6, '#120818');
+      rect(SIDE + 3, PLAZA, W - 2 * SIDE - 6, 1, (t >> 1) & 1 ? '#ff3ad0' : '#ff9af0'); rect(SIDE + 3, PLAZA + 2, W - 2 * SIDE - 6, 1, (t >> 1) & 1 ? '#ff9af0' : '#ff3ad0');
+    }
+  }
+  building(0, 0, y0, y1); building(W - SIDE, 1, y0, y1);
+}
+function obstacle(o) {
+  const { x, y, w, h } = o;
+  if (o.kind === 'hovercar') { // crashed, cracked, sputtering
+    rect(x + 1, y + h, w - 2, 2, '#0a0612');
+    rect(x, y, w, h, '#120818'); rect(x + 1, y + 1, w - 2, h - 2, ['#e8344a', '#22a4f0', '#f2c230', '#9a5cff'][o.i % 4]);
+    if (h > w) { rect(x + 2, y + 4, w - 4, 5, '#88e8ff'); rect(x + 3, y + 5, 1, 1, '#ffffff'); rect(x + 5, y + 6, 2, 1, '#ffffff'); rect(x + 2, y + h - 7, w - 4, 4, '#3a2a4a'); }
+    else { rect(x + w - 9, y + 2, 5, h - 4, '#88e8ff'); rect(x + w - 8, y + 3, 1, 1, '#ffffff'); rect(x + w - 6, y + 5, 1, 2, '#ffffff'); rect(x + 3, y + 2, 4, h - 4, '#3a2a4a'); }
+    if ((t >> 3) % 5) rect(x + 1, y + h - 1, w - 2, 1, '#22e4f0');
+    if (hash((t >> 2) + o.i) > .7) rect(x + Math.floor(hash(t + o.i) * w), y + Math.floor(hash(t * 3 + o.i) * h), 1, 1, '#fff7c0');
+    const a = (t + o.i * 17) % 50; rect(x + w / 2 - 1 + Math.round(Math.sin(a * .2) * 2), y + 3 - a / 2, 2 + a / 25, 2, '#4a4458');
+  } else if (o.kind === 'barrier') { // a police holo-barricade
+    rect(x, y + 2, w, h - 2, '#120818'); rect(x, y, 2, h, '#5a5070'); rect(x + w - 2, y, 2, h, '#5a5070');
+    for (let k = 0; k < w - 4; k++) if (((k + (t >> 2)) >> 2) & 1) rect(x + 2 + k, y + 2, 1, 3, '#ff3ad0');
+    rect(x + 2, y + 1, w - 4, 1, '#ff9af0');
+  } else if (o.kind === 'vend') { // a vending machine
+    rect(x, y, w, h, '#120818'); rect(x + 1, y + 1, w - 2, 3, '#5a5a7a'); rect(x + 1, y + 4, w - 2, h - 5, '#2a2a4a');
+    rect(x + 2, y + 5, w - 4, 6, '#22e4f0'); for (let k = 0; k < 3; k++) rect(x + 3 + k * 2, y + 6 + (k & 1) * 2, 1, 2, NEON[k]); rect(x + 2, y + h - 2, w - 4, 1, '#ff3ad0');
+  } else if (o.kind === 'pylon') { // a hologram ad on a pylon
+    rect(x, y, w, h, '#120818'); rect(x + 1, y + 1, w - 2, 3, '#4a4466'); rect(x + 1, y + 4, w - 2, h - 5, '#2a2440');
+    if (hash((t >> 3) + o.i) > .1) { const c = NEON[o.i % 5]; rect(x - 3, y - 15, w + 6, 1, c); rect(x - 3, y - 15, 1, 12, c); rect(x + w + 2, y - 15, 1, 12, c); rect(x - 3, y - 4, w + 6, 1, c); rect(x, y - 12 + ((t >> 4) % 3) * 2, w, 2, c); }
+  } else if (o.kind === 'dumpster') {
+    rect(x, y, w, h, '#120818'); rect(x + 1, y + 1, w - 2, 4, '#3e7a5a'); rect(x + 1, y + 5, w - 2, h - 6, '#24503a'); rect(x + 1, y + 3, w - 2, 1, '#120818');
+    rect(x + w, y + h - 4, 4, 4, '#1a1a24'); rect(x + w + 1, y + h - 5, 2, 1, '#1a1a24');
+  } else { // a shipping crate
+    rect(x, y, w, h, '#120818'); rect(x + 1, y + 1, w - 2, 3, '#e0963a'); rect(x + 1, y + 4, w - 2, h - 5, '#a8641e');
+    for (let k = 0; k < w - 2; k += 3) rect(x + 1 + k, y + h - 3, 1, 1, '#120818');
+  }
+}
+function drawGang(g) {
+  const img = g.shooter ? SHOOTER : (t >> 3) & 1 ? GANG_A : GANG_B;
+  if (!g.dead) { if (!(g.flash && t & 2)) blit(img, g.x - 1, g.y - 1, g.face < 0); return; }
+  if (g.dead > 70 && t & 2) return; // blinks away
+  if (g.dead > 20) rect(g.x - 2, g.y + 8, 12, 3, '#5a8aa8'); // lying in a spit puddle
+  blitRot(g.shooter ? SHOOTER : GANG_A, g.x + 4, g.y + 8 + g.z, g.face < 0 ? -Math.PI / 2 : Math.PI / 2); // knocked flat
+  if (g.dead > 20) for (let k = 0; k < 3; k++) { const a = t * .15 + k * 2.1; rect(g.x + 4 + Math.cos(a) * 6, g.y + 2 + Math.sin(a) * 2, 1, 1, '#f2c230'); } // seeing stars
+}
+function drawBoss() { // the Kingpin: white suit, gold chain, shades, a katana
+  const X = Math.round(boss.x) - 4, Y = Math.round(boss.y) - 8, white = boss.flash && (t & 2);
+  if (boss.dead && (boss.dead > 60 || t & 4)) return;
   const b = (x, y, w, h, col) => rect(X + x, Y + y, w, h, white ? '#ffffff' : col);
+  if (boss.st === 'wind') { b(-2, -7, 28, 2, (t & 4) ? '#ffffff' : '#ff3ad0'); b(10, -5, 4, 3, '#c03cff'); } // katana raised high
   b(4, 0, 16, 5, '#120818'); b(5, 0, 14, 4, '#2a1840'); b(5, 3, 14, 1, '#c03cff'); b(1, 4, 22, 2, '#120818');
   b(6, 6, 12, 7, '#120818'); b(7, 6, 10, 6, '#e0a878'); b(7, 8, 10, 2, '#101018'); b(8, 8, 2, 1, '#22e4f0'); b(10, 11, 4, 1, '#6a2a1a');
   b(1, 12, 22, 11, '#120818'); b(2, 13, 20, 9, '#f2f2f2'); b(10, 13, 4, 6, '#c03cff');
   b(8, 13, 1, 4, '#f2c230'); b(15, 13, 1, 4, '#f2c230'); b(9, 17, 6, 1, '#f2c230'); b(11, 18, 2, 2, '#f2c230');
   b(0, 13, 3, 8, '#e8e8e8'); b(21, 13, 3, 8, '#e8e8e8'); b(0, 21, 3, 2, '#e0a878'); b(21, 21, 3, 2, '#e0a878');
   b(4, 22, 6, 2, '#2a1840'); b(14, 22, 6, 2, '#2a1840');
+  if (boss.st === 'walk' || boss.st === 'rest') { b(23, 6, 1, 15, '#e8fbff'); b(22, 20, 3, 1, '#f2c230'); } // at his side
+  if (boss.st === 'dash') for (let k = 6; k < 22; k++) rect(X + 12 + boss.ax * k, Y + 16 + boss.ay * k, 1, 1, k & 1 ? '#ffffff' : '#9fe8ff');
+  if (boss.st === 'rest') for (let k = 0; k < 3; k++) { const a = t * .15 + k * 2.1; rect(X + 12 + Math.cos(a) * 9, Y - 3 + Math.sin(a) * 2, 1, 1, '#f2c230'); }
+}
+function birdImg() {
+  const w = (p.step >> 3) & 1;
+  return p.dir === 'up' ? (w ? BIRD_UP_B : BIRD_UP) : p.dir === 'down' ? (w ? BIRD_DOWN_B : BIRD_DOWN) : (w ? BIRD_B : BIRD_A);
+}
+function drawPlayer() {
+  const img = birdImg(), X = p.x + 4 - img.w / 2, Y = p.y + p.h + 1 - img.rows.length;
+  if (state === 'dying') return drawFizzle(img, X, Y, p.dir === 'left');
+  if (state !== 'play' && state !== 'win' || (p.inv && (t >> 2) & 1)) return;
+  blit(img, X, Y, p.dir === 'left');
+  if (phase === 'got') { // the katana held up high, glinting
+    rect(X + 6, Y - 16, 2, 13, '#e8fbff'); rect(X + 7, Y - 16, 1, 13, '#9fb4c8'); rect(X + 4, Y - 3, 6, 1, '#f2c230'); rect(X + 6, Y - 2, 2, 3, '#c03cff');
+    for (let k = 0; k < 4; k++) { const a = t * .1 + k * 1.57; rect(X + 7 + Math.cos(a) * 10, Y - 10 + Math.sin(a) * 10, 1, 1, '#fff7c0'); }
+  }
 }
 function drawArena() {
-  rect(0, 0, W, H, '#1a1230'); // asphalt
-  for (let i = 0; i < 70; i++) rect(Math.floor(hash(i) * W), TOP + Math.floor(hash(i + 300) * (BOT - TOP)), 1, 1, '#261c42');
-  rect(0, 11, W, TOP - 14, '#2a1840'); // shopfronts and their neon
-  [[4, 24, '#ff3ad0'], [34, 16, '#22e4f0'], [56, 30, '#f2c230'], [92, 18, '#7aff5a'], [116, 30, '#ff3ad0'], [150, 8, '#22e4f0']].forEach(([x, w, col], i) => {
-    if (i === 3 && hash(t >> 2) > .85) return; // one sign on the blink
-    rect(x, 13, w, 6, col);
-    for (let k = 2; k < w - 2; k += 4) rect(x + k, 14 + (hash(i * 31 + k) > .5), 2, 3, '#2a1840');
-  });
-  rect(0, TOP - 3, W, 3, '#4a3a6a'); rect(0, TOP - 1, W, 1, '#8a74c0');
-  rect(0, BOT, W, H - BOT, '#4a3a6a'); rect(0, BOT, W, 1, '#8a74c0');
-  for (let x = 6; x < W; x += 14) rect(x, BOT + 2, 1, H - BOT - 2, '#3a2c55');
-  for (let x = 4; x < W; x += 20) rect(x, 87, 10, 2, '#f2c230'); // the center line
-  [[26, 112, '#ff3ad0'], [104, 44, '#22e4f0'], [130, 118, '#f2c230']].forEach(([x, y, col]) => { // puddles with neon in them
-    rect(x, y, 16, 4, '#2c2050'); rect(x + 3 + ((t >> 4) & 1), y + 1, 6, 1, col);
-  });
-  for (let i = 0; i < 40; i++) rect((hash(i) * W + t * .4) % W, TOP + (hash(i + 77) * (BOT - TOP) + t * 2.2) % (BOT - TOP), 1, 3, '#5a4a98'); // rain
-  CARS.forEach(car);
+  const cy = Math.round(camY), sh = () => shake ? Math.round((Math.random() - .5) * 4) : 0;
+  ctx.save(); ctx.translate(sh(), sh() - cy);
+  drawStreet();
   for (const f of fish) if (!f.got) blit(FISH, f.x, f.y + (Math.floor(t / 20) % 2));
-  for (const g of gang) {
-    if (g.dead) { if (g.dead < 30 && t & 2) blit(g.shooter ? SHOOTER : GANG_A, g.x - 1, g.y - g.dead / 3, g.face < 0); continue; }
-    if (g.flash && t & 2) continue;
-    blit(g.shooter ? SHOOTER : (t >> 3) & 1 ? GANG_A : GANG_B, g.x - 1, g.y, g.face < 0);
-  }
-  if (boss && (!boss.dead || boss.dead < 90)) {
-    if (!boss.dead || t & 4) drawBoss();
-    if (boss.dead) for (let i = 0; i < 4; i++) rect(boss.x + Math.random() * 24, boss.y + Math.random() * 24, 3, 3, ['#fff7c0', '#ff6a1a', '#f2c230'][i % 3]);
-  }
+  if (katana) { const { x, y } = katana; rect(x, y, 10, 1, '#e8fbff'); rect(x, y + 1, 10, 1, '#9fb4c8'); rect(x + 10, y - 1, 1, 4, '#f2c230'); rect(x + 11, y, 3, 2, '#c03cff'); rect(x + (t >> 2) % 10, y, 1, 1, '#ffffff'); }
+  const ents = OBST.filter(o => o.y + o.h > cy - 20 && o.y < cy + H + 20).map(o => [o.y + o.h, () => obstacle(o)]);
+  for (const g of gang) ents.push([g.y + g.h, () => drawGang(g)]);
+  if (boss && phase === 'boss') ents.push([boss.y + boss.h, drawBoss]);
+  ents.push([p.y + p.h, drawPlayer]);
+  ents.sort((a, b) => a[0] - b[0]).forEach(e => e[1]()); // nearer the bottom, drawn in front
   for (const s of spits) { rect(s.x - 1, s.y - 1, 3, 3, '#9fe8ff'); rect(s.x, s.y, 1, 1, '#ffffff'); }
   for (const b of bullets) { rect(b.x - 1, b.y - 1, 3, 3, '#ff3a6a'); rect(b.x, b.y, 1, 1, '#ffe0f0'); }
-  if (state === 'dying') drawFizzle(BIRD_TOP, p.x - 4, p.y - 2, false);
-  else if (state === 'play' && !(p.inv && (t >> 2) & 1)) {
-    const a = Math.abs(p.fx) >= Math.abs(p.fy) ? (p.fx < 0 ? Math.PI : 0) : (p.fy < 0 ? -Math.PI / 2 : Math.PI / 2);
-    blitRot(BIRD_TOP, p.x + 4, p.y + 4, a);
+  if (p.slash && state === 'play') {
+    const a0 = Math.atan2(p.fy, p.fx), k = 1 - p.slash / 10;
+    for (let a = -1.3; a <= -1.3 + 2.6 * k; a += .12) {
+      rect(p.x + 4 + Math.cos(a0 + a) * 13, p.y + 4 + Math.sin(a0 + a) * 13, 2, 2, '#e8fbff');
+      rect(p.x + 4 + Math.cos(a0 + a) * 10, p.y + 4 + Math.sin(a0 + a) * 10, 1, 1, '#22e4f0');
+    }
   }
+  for (const q of parts) rect(q.x, q.y, q.life > 10 ? 2 : 1, q.life > 10 ? 2 : 1, q.col);
+  ctx.restore();
+  for (let i = 0; i < 40; i++) rect((hash(i) * W + t * .4) % W, 11 + (hash(i + 77) * 133 + t * 2.2) % 133, 1, 3, '#5a4a98'); // rain
   drawHud();
-  if (boss && !boss.dead) { rect(30, 12, 100, 4, 'k'); rect(31, 13, 98 * boss.hp / 40, 2, '#ff3a6a'); }
+  if (phase === 'boss' && !boss.dead) { rect(30, 12, 100, 4, 'k'); rect(31, 13, 98 * boss.hp / 30, 2, '#ff3a6a'); }
+  for (const q of pops) { const y = q.y - cy - (45 - q.t) / 3; text(q.s, q.x + 1, y + 1, 'k', 'center'); text(q.s, q.x, y, '#f2c230', 'center'); }
   if (state === 'play' && levelT < 150) {
     box(12, 34, 136, 70);
     text('LEVEL 3', 80, 41, 'k', 'center'); text(LEVELS[level].name, 80, 54, 'k', 'center');
     text('ARROWS: MOVE', 80, 72, 'm', 'center'); text('Z: SPIT', 80, 85, 'm', 'center');
+  } else if (phase === 'got') {
+    const y = p.y - cy > 72 ? 14 : 96; // out of the way of the bird holding it up
+    box(8, y, 144, 44);
+    text('YOU GOT THE', 80, y + 6, 'k', 'center'); text('KATANA!', 80, y + 17, 'r', 'center'); text('Z: SLICE', 80, y + 30, 'm', 'center');
   } else if (state === 'play' && banner) {
     text(bannerText, 81, 61, 'k', 'center'); text(bannerText, 80, 60, 'n', 'center');
   }
@@ -442,7 +604,8 @@ function loadLevel(n) {
   for (const a of [fires, nets, fish, checks, eggs, hunters]) a.length = 0;
   checks.push(0);
   LEVELS[n].build();
-  boss = null; wave = 0;
+  phase = 'street'; boss = null; katana = null; hasKatana = false; best = CPS[0]; camY = LONG - H;
+  route = ROUTE.map(([y, x, s]) => ({ y, x, s, st: 0 })); // st: 0 waiting, 1 out, 2 knocked out
 }
 loadLevel(0);
 
@@ -467,8 +630,12 @@ let foes = [], bullets = [], fishGot = 0, fishAll = 0;
 
 function spawn() {
   if (LEVELS[level].arena) {
-    Object.assign(p, { x: 76, y: 118, w: 8, h: 8, fx: 0, fy: -1, cool: 0, inv: 90 });
-    spits = []; startWave(wave); return; // the wave starts over; the boss keeps his wounds
+    for (const g of gang) if (g.r != null && !g.dead) route[g.r].st = 0; // they'll be back where they were
+    gang = []; spits = []; bullets = []; parts = []; pops = [];
+    const y = phase === 'street' ? Math.min(...CPS.filter(c => c >= best)) : 116; // the last crosswalk you reached
+    Object.assign(p, { x: free(76, y), y, w: 8, h: 10, fx: 0, fy: -1, dir: 'up', step: 0, cool: 0, slash: 0, inv: 90 });
+    if (phase === 'street') camY = Math.max(0, Math.min(LONG - H, p.y - 84)); else { camY = 0; startPhase(phase); }
+    return; // the boss keeps his wounds
   }
   Object.assign(p, { w: 10, h: 14, x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
   foes = [ // every life starts with all of them back
@@ -918,6 +1085,10 @@ function squelch(at) { sweep('sine', 300, 70, at, .3, .3, 25); hiss(at, .25, .2,
 function crack(at) { hiss(at, .05, .4, 3000, 1500, 1); sweep('square', 900, 200, at, .06, .08); }
 function ptoo(at) { sweep('square', 600, 200, at, .08, .04); hiss(at, .06, .15, 2500, 800, 1); } // a spit
 function splat(at) { hiss(at, .15, .3, 1200, 300, 1); sweep('sine', 300, 80, at, .12, .2); }
+function pow(at) { sweep('square', 420, 70, at, .16, .08); hiss(at, .12, .35, 3000, 300, 1); sweep('sine', 1400, 350, at + .08, .3, .04); } // a punch, then a falling whistle
+function swish(at) { hiss(at, .14, .25, 700, 6000, 2); }
+function slice(at) { swish(at); sweep('sawtooth', 1200, 300, at + .05, .2, .05); }
+function fanfare(at) { [65, 69, 72, 77, 81].forEach((m, i) => tone('square', m, at + i * .11, i === 4 ? .9 : .11, .06)); tone('triangle', 53, at + .44, .9, .15); }
 function thud(at) { sweep('sine', 120, 40, at, .3, .4); hiss(at, .2, .25, 800, 200, 1); }
 
 let last = 0, acc = 0;
