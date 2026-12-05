@@ -645,7 +645,9 @@ function spawn() {
   bullets = [];
 }
 function startLevel(n) { loadLevel(n); lives = 3; checkpoint = 0; levelT = 0; beat = 0; spawn(); state = 'play'; }
-function reset() { fishGot = fishAll = frames = 0; beat = 0; startLevel(0); }
+// game.html?level=3 starts at that level, for playtesting
+const FIRST = Math.max(0, Math.min(LEVELS.length - 1, (+new URLSearchParams(location.search).get('level') || 1) - 1));
+function reset() { fishGot = fishAll = frames = 0; beat = 0; startLevel(FIRST); }
 
 function updateFoe(e, prevBottom) {
   if (e.dead) { e.dead++; if (e.kind === 'hunter') { e.vy += .15; e.y += e.vy; } return; } // a knocked-out hunter drops away
