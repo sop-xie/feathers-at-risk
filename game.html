@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
-  <!-- only the theme: the game reads its colors from the CSS variables there -->
+  <!-- only the theme: the first level reads its colors from the CSS variables there -->
   <link rel="stylesheet" href="css/theme.css">
   <style>
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--ink); font-family: var(--sans); font-size: 22px; }
@@ -21,7 +21,7 @@
 <body>
   <h1>Shoebill Swamp</h1>
   <div class="handheld">
-    <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp, a side-scrolling platform game"></canvas>
+    <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp, a side-scrolling platform game in three levels"></canvas>
   </div>
   <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
@@ -35,8 +35,14 @@ const lo = document.createElement('canvas'); lo.width = W; lo.height = H;
 const ctx = lo.getContext('2d');
 let K = 1, texts = []; // K: screen pixels per game pixel
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-// 4 olive shades for everything, the status colors only for hazards
-const C = { k: css('--ink'), m: css('--mid'), p: css('--paper'), h: css('--hi'), o: css('--vu'), r: css('--en'), c: css('--cr') };
+// Each level has 4 shades (k darkest, m, p, h lightest) and one accent n; o r c are the status colors, for hazards.
+const THEME = { k: css('--ink'), m: css('--mid'), p: css('--paper'), h: css('--hi'), o: css('--vu'), r: css('--en'), c: css('--cr') };
+const PALETTES = [
+  { ...THEME, n: THEME.h },                                                            // jungle: the site's olive screen
+  { ...THEME, k: '#101c1a', m: '#456356', p: '#8da190', h: '#c4d2bd', n: '#8fd14f' }, // sewer: murky green-grey, slime
+  { ...THEME, k: '#140a26', m: '#5c2d8c', p: '#a678d6', h: '#f2dcf5', n: '#22e4f0' }, // city: violet smog, cyan neon
+];
+let C = PALETTES[0];
 
 function fit() {
   const s = Math.max(1, Math.floor(Math.min(innerWidth * .9 / W, (innerHeight - 170) / H)));
@@ -45,12 +51,16 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
-// ---------- sprites: one letter per pixel, '.' is clear ----------
-function sprite(rows) {
-  const w = Math.max(...rows.map(r => r.length));
-  const c = document.createElement('canvas'); c.width = w; c.height = rows.length;
-  const g = c.getContext('2d');
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) { g.fillStyle = C[ch]; g.fillRect(x, y, 1, 1); } }));
+// ---------- sprites: one letter per pixel, '.' is clear; painted once per level palette ----------
+const sprite = rows => ({ rows, w: Math.max(...rows.map(r => r.length)), cache: new Map() });
+function paint(s) {
+  let c = s.cache.get(C);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = s.w; c.height = s.rows.length;
+    const g = c.getContext('2d');
+    s.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) { g.fillStyle = C[ch]; g.fillRect(x, y, 1, 1); } }));
+    s.cache.set(C, c);
+  }
   return c;
 }
 const HEAD = [
@@ -114,7 +124,6 @@ const NEST = sprite([
   'kkmmkmmkmmkmmkkk',
   '.kkkkkkkkkkkkkk.',
 ]);
-
 const EGG_ROWS = [ // an evil egg, red-eyed, walking
   '..kkkk..',
   '.khhhkk.',
@@ -135,24 +144,26 @@ const EGG_CRACKED = sprite([
   '.khhhhk.',
   '..kkkk..',
 ]);
-const BOAT = sprite([ // a hunter on a swamp airboat, rifle forward, the fan cage behind
-  '....kkkk........',
-  '...kkkkkk.......',
-  '....kpkp........',
-  'kkkkkppk...kkk..',
-  '....kmmk..k...k.',
-  '...kmmmmk.k...k.',
-  '...kmmmk..k...k.',
-  '..kkkkkkkkkkkkk.',
-  '.kmmmmmmmmmmmmk.',
-  'kmmmmmmmmmmmmk..',
-  '.kkkkkkkkkkkkk..',
+const HUNTER = sprite([ // a hunter standing his ground, rifle aimed left
+  '....kkkk....',
+  '...kkkkkk...',
+  '....kpkp....',
+  '....kppk....',
+  'kkkkkmmk....',
+  '...kmmmmk...',
+  '...kmmmmk...',
+  '....kmmk....',
+  '....kmmk....',
+  '....k..k....',
+  '....k..k....',
+  '...kk.kk....',
 ]);
 
 function blit(img, x, y, flip) {
+  const c = paint(img);
   x = Math.round(x); y = Math.round(y);
-  if (!flip) return ctx.drawImage(img, x, y);
-  ctx.save(); ctx.translate(x + img.width, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore();
+  if (!flip) return ctx.drawImage(c, x, y);
+  ctx.save(); ctx.translate(x + c.width, y); ctx.scale(-1, 1); ctx.drawImage(c, 0, 0); ctx.restore();
 }
 const rect = (x, y, w, h, col) => { ctx.fillStyle = C[col]; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 const text = (s, x, y, col, align = 'left') => texts.push([s, x, y, col, align]); // drawn by present()
@@ -164,34 +175,69 @@ function present() {
   texts = [];
 }
 
-// ---------- the level: 0 air, 1 swamp ground, 2 floating vegetation (stand on it from above), 3 reed clump ----------
+// ---------- levels: 0 air, 1 ground, 2 platform (stand on it from above), 3 solid column ----------
 const COLS = 220, ROWS = 18, GROUND = 15, HOME = 204;
 const map = Array.from({ length: ROWS }, () => new Uint8Array(COLS));
-const fires = [], nets = [], fish = [], checks = [0];
+const fires = [], nets = [], fish = [], checks = [], eggs = [], hunters = [];
 const ground = (a, b) => { for (let x = a; x <= b; x++) for (let y = GROUND; y < ROWS; y++) map[y][x] = 1; };
 const mat = (a, b, y) => { for (let x = a; x <= b; x++) map[y][x] = 2; };
 const reed = (x, top) => { for (let y = top; y < GROUND; y++) map[y][x] = 3; };
 const fire = (...xs) => fires.push(...xs);
 const net = (x, phase) => nets.push({ x: x * T, phase });
 const fishAt = (row, ...xs) => xs.forEach(x => fish.push({ x: x * T, y: row * T + 2, got: false }));
+const egg = (...xs) => eggs.push(...xs);
+const hunter = (...xs) => hunters.push(...xs);
 
-ground(0, 24); fishAt(13, 8, 12, 16); reed(20, 13);
-ground(28, 45); fire(33, 43); fishAt(12, 33); mat(36, 39, 11); fishAt(10, 37, 38);
-mat(47, 49, 12); fishAt(11, 48);
-ground(51, 90); checks.push(51); net(58, 0); net(66, 2); fishAt(13, 62);
-reed(74, 13); reed(76, 11); mat(78, 82, 9); fishAt(8, 79, 81); fire(79, 80);
-mat(92, 94, 12); fishAt(11, 93);
-ground(97, 120); checks.push(97); fire(102, 114); net(108, 1); fishAt(12, 102, 114); fishAt(13, 111);
-ground(125, 140); mat(127, 131, 10); mat(134, 138, 7); fire(131); fishAt(9, 131); fishAt(6, 135, 137);
-mat(143, 144, 12); fishAt(11, 143);
-ground(147, 175); checks.push(147); net(153, 0); net(158, 2.1); net(163, 4.2); fishAt(13, 155, 160);
-mat(165, 166, 12); reed(168, 10); reed(169, 10); fishAt(9, 168);
-mat(177, 179, 12);
-ground(181, COLS - 1); checks.push(181); fire(186, 190); fishAt(12, 186, 190);
-const EGGS = [14, 70, 88, 137, 196];   // tiles where evil eggs start walking
-// passing these tiles sends a hunter's airboat in from the right; it reaches you about 6 tiles on, on clear ground
-const BOATS = [3, 80, 128, 192];
-let foes = [];
+// Rule kept in every layout: no fire or enemy right where you land after dropping off a platform or crossing a gap.
+const LEVELS = [
+  { name: 'THE JUNGLE', gap: ['STUCK IN DRY MUD', squelch], build() {
+    ground(0, 24); fishAt(13, 8, 12, 16); reed(20, 13); egg(14);
+    ground(28, 45); fire(33, 43); fishAt(12, 33); mat(36, 39, 11); fishAt(10, 37, 38);
+    mat(47, 49, 12); fishAt(11, 48);
+    ground(51, 90); checks.push(51); net(58, 0); net(66, 2); fishAt(13, 62); egg(70);
+    reed(74, 13); reed(76, 11); mat(78, 82, 9); fishAt(8, 79, 81); fire(79, 80); hunter(90);
+    mat(92, 94, 12); fishAt(11, 93);
+    ground(97, 120); checks.push(97); fire(102, 114); net(108, 1); fishAt(12, 102, 114); fishAt(13, 111);
+    ground(125, 140); mat(127, 131, 10); mat(134, 138, 7); fire(131); fishAt(9, 131); fishAt(6, 135, 137); egg(137);
+    mat(143, 144, 12); fishAt(11, 143);
+    ground(147, 175); checks.push(147); net(153, 0); net(158, 2.1); net(163, 4.2); fishAt(13, 155, 160);
+    mat(165, 166, 12); reed(168, 10); reed(169, 10); fishAt(9, 168); hunter(172);
+    mat(177, 179, 12);
+    ground(181, COLS - 1); checks.push(181); fire(186, 190); fishAt(12, 186, 190); egg(196);
+  } },
+  { name: 'THE SEWERS', gap: ['FELL IN SLUDGE', squelch], build() {
+    ground(0, 20); fishAt(13, 6, 10); egg(16);
+    ground(24, 40); hunter(31); fishAt(12, 31); fishAt(13, 36, 39);
+    mat(42, 44, 12); fishAt(11, 43);
+    ground(46, 80); checks.push(46); net(52, 1); egg(60); mat(64, 68, 10); fishAt(9, 65, 67); fire(66); net(75, 3);
+    mat(83, 84, 12); fishAt(11, 83);
+    ground(87, 120); checks.push(87); hunter(100); fire(109); fishAt(12, 109); reed(112, 13); reed(113, 11); fishAt(9, 113); fishAt(13, 118);
+    ground(124, 150); checks.push(124); net(130, 0); net(136, 2.5); fishAt(13, 133); fishAt(13, 147); hunter(142);
+    mat(153, 154, 12); fishAt(11, 153);
+    ground(157, COLS - 1); checks.push(157); egg(165); fire(172); fishAt(12, 172); net(180, 1); fishAt(13, 184); hunter(190); egg(198);
+  } },
+  { name: 'NEON CITY 2077', gap: ['FELL OFF THE CITY', thud], build() {
+    ground(0, 18); fishAt(13, 6, 10, 14); egg(12);
+    mat(20, 22, 12); fishAt(11, 21);
+    ground(24, 36); fishAt(13, 29, 33);
+    mat(39, 40, 12); fishAt(11, 39);
+    ground(43, 70); checks.push(43); net(47, 0); egg(50); hunter(56); reed(60, 13); reed(61, 11); fishAt(9, 61);
+    mat(73, 75, 12); fishAt(11, 74);
+    ground(78, 110); checks.push(78); hunter(90); net(97, 2); fishAt(12, 97); fire(103); fishAt(12, 103); egg(106);
+    ground(115, 150); checks.push(115); mat(118, 122, 10); mat(124, 128, 7); fire(120); fishAt(9, 120); fishAt(6, 125, 127); hunter(140); net(145, 1);
+    mat(153, 155, 12); fishAt(11, 154);
+    ground(158, COLS - 1); checks.push(158); egg(166); fire(171); fishAt(12, 171); net(177, 0); net(183, 2.5); fishAt(13, 180); hunter(193); egg(199);
+  } },
+];
+let level = 0;
+function loadLevel(n) {
+  level = n; C = PALETTES[n];
+  map.forEach(row => row.fill(0));
+  for (const a of [fires, nets, fish, checks, eggs, hunters]) a.length = 0;
+  checks.push(0);
+  LEVELS[n].build();
+}
+loadLevel(0);
 
 const tile = (cx, cy) => cx < 0 ? 1 : (cx >= COLS || cy < 0 || cy >= ROWS) ? 0 : map[cy][cx];
 const solid = t => t === 1 || t === 3;
@@ -209,33 +255,41 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) keys[k] = false; });
 
 const p = { w: 10, h: 14 };
-let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0;
+let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0, dyingT = 0, levelT = 0;
+let foes = [], bullets = [], fishGot = 0, fishAll = 0;
 
 function spawn() {
   Object.assign(p, { x: checks[checkpoint] * T + 8, y: GROUND * T - p.h, vx: 0, vy: 0, face: 1, onGround: false, air: 0, crouch: 0, flap: 0, flapping: false, inv: 90 });
-  foes = [ // every life starts with all of them back; boats behind the checkpoint stay gone
-    ...EGGS.map(x => ({ kind: 'egg', x: x * T, y: GROUND * T - 10, w: 8, h: 10, vx: -.3, vy: 0, dead: 0 })),
-    ...BOATS.map(x => ({ kind: 'boat', at: x * T, done: x * T <= p.x, x: 0, y: GROUND * T - 11, w: 16, h: 11, vx: 0, vy: 0, dead: 0 })),
+  foes = [ // every life starts with all of them back
+    ...eggs.map(x => ({ kind: 'egg', x: x * T, y: GROUND * T - 10, w: 8, h: 10, vx: -.3, vy: 0, dead: 0 })),
+    ...hunters.map(x => ({ kind: 'hunter', x: x * T + 2, y: GROUND * T - 12, w: 8, h: 12, cool: 50, vy: 0, dead: 0 })),
   ];
+  bullets = [];
 }
+function startLevel(n) { loadLevel(n); lives = 3; checkpoint = 0; spawn(); state = 'play'; levelT = 0; }
+function reset() { fishGot = fishAll = frames = 0; beat = 0; startLevel(0); }
+
 function updateFoe(e, prevBottom) {
-  if (e.dead) { e.dead++; if (e.kind === 'boat') { e.vy += .15; e.y += e.vy; } return; }
-  if (e.kind === 'boat') {
-    if (!e.vx) { if (e.done || p.x < e.at) return; e.x = p.x + 110; e.vx = -1.3; } // speeds in from off screen
-    e.x += e.vx;
-    if (e.x < p.x - 120) { e.vx = 0; e.done = true; return; }
+  if (e.dead) { e.dead++; if (e.kind === 'hunter') { e.vy += .15; e.y += e.vy; } return; } // a knocked-out hunter drops away
+  if (e.kind === 'hunter') {
+    const d = e.x - p.x; // stands still facing left; notices you close up, holds fire point-blank so a shot can always be dodged
+    if (d < 80 && --e.cool <= 0 && d > 40) {
+      // shoebills are so cool they slow time down: the bullets crawl
+      e.cool = 120; bullets.push({ x: e.x - 3, y: e.y + 4, vx: -.6, life: 260 });
+      play(bang);
+    }
   } else {
     const ahead = Math.floor((e.vx < 0 ? e.x - 1 : e.x + e.w) / T);
-    if (solid(tile(ahead, GROUND - 1)) || !solid(tile(ahead, GROUND))) e.vx = -e.vx; // turns at reeds and at dry mud
+    if (solid(tile(ahead, GROUND - 1)) || !solid(tile(ahead, GROUND))) e.vx = -e.vx; // turns at walls and at gaps
     e.x += e.vx;
   }
   if (!hits(e.x, e.y, e.w, e.h)) return;
   if (p.vy > 0 && prevBottom <= e.y + 4) { // landed on its head
     e.dead = 1; e.vy = -1.5; p.vy = -2.2; p.flap = 45; p.onGround = false;
-    play(e.kind === 'boat' ? laugh : crack);
-  } else if (!p.inv) die(e.kind === 'boat' ? 'HUNTED' : 'EGGED', e.kind === 'boat' ? thud : crack);
+    play(e.kind === 'hunter' ? laugh : crack);
+  } else if (!p.inv) die(e.kind === 'hunter' ? 'CAUGHT' : 'EGGED', e.kind === 'hunter' ? thud : crack);
 }
-function reset() { lives = 3; checkpoint = 0; frames = 0; fish.forEach(f => f.got = false); spawn(); state = 'play'; beat = 0; }
+
 const QUOTES = [
   'A bird that cannot stand still will never catch anything.',
   'The water remembers every bird that came before you.',
@@ -246,15 +300,15 @@ const QUOTES = [
   'Fall, and the swamp still holds you. Rise, and it is yours.',
   'No net can hold a will that refuses to stay caught.',
   'This swamp is cruel. That is why it is worth crossing.',
+  'A shoebill does not chase time. Time waits for the shoebill.',
 ];
 let cause = '', quote = '';
 function die(why, sound) {
   if (state !== 'play') return;
-  lives--; cause = why; deadT = 60;
-  play(at => { sound(at); scream(at + .1); clatter(at + .8); });
+  lives--; cause = why; state = 'dying'; dyingT = 50; // fizzle out first, then the death screen
+  play(at => { sound(at); scream(at + .1); clatter(at + .8); fizzle(at + 1.4); });
   let q; do q = QUOTES[Math.floor(Math.random() * QUOTES.length)]; while (q === quote);
   quote = q;
-  state = lives > 0 ? 'dead' : 'over';
 }
 
 function moveX() {
@@ -283,16 +337,22 @@ function moveY() {
 
 function step() {
   t++;
-  if (deadT) deadT--; // a moment on the death screen before a key moves on
+  if (deadT) deadT--; // a moment on each screen before a key moves on
   const go = !deadT && (pressed.start || pressed.jump);
-  if (state === 'title' || state === 'over' || state === 'win') {
+  if (state === 'title' || state === 'win') {
     if (go || pressed.restart) reset();
   } else if (pressed.restart) {
     reset();
+  } else if (state === 'over') {
+    if (go) startLevel(level); // game over: try this level again with 3 new lives
+  } else if (state === 'clear') {
+    if (go) startLevel(level + 1);
+  } else if (state === 'dying') {
+    if (--dyingT <= 0) { state = lives > 0 ? 'dead' : 'over'; deadT = 40; }
   } else if (state === 'dead') {
     if (go) { spawn(); state = 'play'; }
   } else {
-    frames++;
+    frames++; levelT++;
     const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (dir) { p.vx += dir * .08; p.face = dir; } else p.vx *= .8;
     p.vx = Math.max(-.9, Math.min(.9, p.vx));
@@ -309,18 +369,29 @@ function step() {
     moveX(); moveY();
     if (p.inv) p.inv--;
     while (checkpoint + 1 < checks.length && p.x >= checks[checkpoint + 1] * T) { checkpoint++; play(ding); }
-    for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) { f.got = true; chirp(); }
+    for (const f of fish) if (!f.got && hits(f.x, f.y, 8, 4)) { f.got = true; play(chirp); }
     for (const e of foes) updateFoe(e, prevBottom);
-    if (p.y > 124) die('STUCK IN DRY MUD', squelch); // the drained, cracked wetland
+    for (const b of bullets) {
+      b.x += b.vx; b.life--;
+      if (solid(tile(Math.floor(b.x / T), Math.floor(b.y / T)))) b.life = 0;
+      else if (!p.inv && hits(b.x, b.y, 3, 2)) die('SHOT', bang);
+    }
+    bullets = bullets.filter(b => b.life > 0);
+    const [gapCause, gapSound] = LEVELS[level].gap;
+    if (p.y > 124) die(gapCause, gapSound);
     else if (!p.inv && fires.some(x => hits(x * T + 1, GROUND * T - 6, 6, 6))) die('BURNED', burn);
     else if (!p.inv && nets.some(n => hits(n.x, netY(n), 12, 12))) die('NETTED', netSound);
-    else if (state === 'play' && p.x >= HOME * T) { state = 'win'; jingle(); }
+    else if (state === 'play' && p.x >= HOME * T) {
+      fishGot += fish.filter(f => f.got).length; fishAll += fish.length; deadT = 40; play(jingle);
+      state = level < LEVELS.length - 1 ? 'clear' : 'win';
+    }
   }
   for (const k in pressed) pressed[k] = false;
 }
 
 // ---------- drawing ----------
 const hash = i => ((i * 2654435761) >>> 0) % 1000 / 1000;
+let cam = 0;
 function papyrus(par, gap, base, minTop, thick) {
   const off = cam * par, first = Math.floor(off / gap) - 1;
   for (let i = first; i < first + W / gap + 3; i++) {
@@ -330,30 +401,99 @@ function papyrus(par, gap, base, minTop, thick) {
     rect(x - 4, top + 1, 2, 1, 'p'); rect(x + 2 + thick, top + 1, 2, 1, 'p');
   }
 }
-let cam = 0;
-function drawWorld() {
+function vines(par) { // jungle vines hanging from the canopy
+  const gap = 23, off = cam * par, first = Math.floor(off / gap) - 1;
+  for (let i = first; i < first + W / gap + 2; i++) {
+    if (hash(i + 7) < .45) continue;
+    const x = Math.round(i * gap - off), len = 14 + Math.round(hash(i + 3) * 30);
+    rect(x, 11, 1, len, 'p');
+    for (let y = 14; y < 11 + len; y += 5) rect(x + ((y >> 2) & 1 ? 1 : -1), y, 1, 2, 'p');
+  }
+}
+function skyline(par, gap, minTop, body, lit) { // city towers with lit windows
+  const off = cam * par, first = Math.floor(off / gap) - 1;
+  for (let i = first; i < first + W / gap + 2; i++) {
+    const x = Math.round(i * gap - off), w = gap - 4 - Math.round(hash(i) * 6), top = minTop + Math.round(hash(i + 5) * 30);
+    rect(x, top, w, 120 - top, body);
+    if (hash(i + 9) > .6) rect(x + (w >> 1), top - 8, 1, 8, body); // antenna
+    for (let y = top + 3; y < 116; y += 5) for (let dx = 2; dx < w - 3; dx += 4) if (hash(i * 97 + y * 13 + dx) > .55) rect(x + dx, y, 2, 2, lit);
+  }
+}
+function background() {
   rect(0, 0, W, H, 'h');
-  papyrus(.3, 17, 120, 50, 1);
-  papyrus(.55, 29, 120, 64, 2);
+  if (level === 0) {
+    papyrus(.3, 17, 120, 50, 1); papyrus(.55, 29, 120, 64, 2); vines(.8);
+  } else if (level === 1) {
+    const off = Math.round(cam * .5); // brick wall
+    for (let y = 12; y < 120; y += 6) {
+      rect(0, y, W, 1, 'p');
+      for (let x = -(off % 12) + ((y / 6) & 1) * 6 - 12; x < W; x += 12) rect(x, y + 1, 1, 5, 'p');
+    }
+    const gap = 40, off2 = cam * .8, first = Math.floor(off2 / gap) - 1; // drain pipes, dripping slime
+    for (let i = first; i < first + W / gap + 2; i++) {
+      const x = Math.round(i * gap - off2 + hash(i) * 10);
+      rect(x, 11, 5, 109, 'm'); rect(x + 1, 11, 1, 109, 'p');
+      for (let y = 20 + Math.round(hash(i + 5) * 20); y < 120; y += 28) rect(x - 1, y, 7, 2, 'k');
+      if (hash(i + 11) > .4) rect(x + 2, 16 + (t + i * 37) % 100, 1, 2, 'n');
+    }
+  } else {
+    skyline(.2, 22, 36, 'p', 'h'); skyline(.5, 30, 56, 'm', 'n');
+  }
+}
+function pit(X, cx) { // the bottom of a gap
+  if (level === 0) { // the drained wetland: dry, cracked mud
+    rect(X, 128, 8, 16, 'o'); rect(X + (cx % 3) + 1, 130, 1, 5, 'k'); rect(X + 2, 134, 4, 1, 'k'); rect(X + 5 - (cx % 2), 136, 1, 6, 'k');
+  } else if (level === 1) { // sludge
+    rect(X, 127, 8, 17, 'n'); rect(X, 127 + (((t >> 4) + cx) & 1), 8, 1, 'h'); rect(X + (cx * 3) % 6, 133, 2, 1, 'm');
+  } else { // the long drop between towers
+    rect(X, 120, 8, 24, 'k'); if (hash(cx) > .5) rect(X + 3, 128 + (cx * 7) % 12, 1, 1, 'n');
+  }
+}
+function drawTile(tt, cx, cy, X, Y) {
+  const top = tile(cx, cy - 1) !== tt;
+  if (level === 0) {
+    if (tt === 1) {
+      if (top) { rect(X, Y, 8, 8, 'm'); rect(X, Y, 8, 1, 'h'); rect(X + 1, Y + 4, 1, 1, 'k'); rect(X + 5, Y + 2, 1, 1, 'k'); rect(X + 3, Y + 6, 1, 1, 'k'); }
+      else { rect(X, Y, 8, 8, 'k'); rect(X + 2, Y + 3, 1, 1, 'm'); rect(X + 6, Y + 6, 1, 1, 'm'); }
+    } else if (tt === 2) {
+      rect(X, Y, 8, 6, 'm'); rect(X, Y, 8, 1, 'h'); rect(X, Y + 5, 8, 1, 'k');
+      rect(X + 1, Y + 6, 1, 2, 'k'); rect(X + 4, Y + 6, 1, 1, 'k'); rect(X + 6, Y + 6, 1, 2, 'k');
+    } else {
+      rect(X, Y, 8, 8, 'p'); rect(X + 1, Y, 1, 8, 'k'); rect(X + 4, Y, 1, 8, 'k'); rect(X + 6, Y, 1, 8, 'k'); rect(X + 2, Y, 1, 8, 'm');
+      if (top) { rect(X, Y, 8, 1, 'k'); rect(X + 1, Y - 2, 1, 2, 'k'); rect(X + 4, Y - 3, 1, 3, 'k'); rect(X + 6, Y - 1, 1, 1, 'k'); }
+    }
+  } else if (level === 1) {
+    if (tt === 1) { // stone walkway
+      rect(X, Y, 8, 8, top ? 'm' : 'k');
+      if (top) { rect(X, Y, 8, 1, 'h'); rect(X, Y + 4, 8, 1, 'k'); rect(X + (cx & 1 ? 2 : 6), Y + 1, 1, 3, 'k'); }
+      else { rect(X, Y + 3, 8, 1, 'm'); rect(X + (cy & 1 ? 3 : 7), Y, 1, 3, 'm'); }
+    } else if (tt === 2) { // a grate
+      rect(X, Y, 8, 2, 'm'); rect(X, Y, 8, 1, 'h'); rect(X, Y + 5, 8, 1, 'k');
+      rect(X + 1, Y + 2, 1, 3, 'k'); rect(X + 4, Y + 2, 1, 3, 'k'); rect(X + 7, Y + 2, 1, 3, 'k');
+    } else { // a pipe
+      rect(X, Y, 8, 8, 'm'); rect(X, Y, 1, 8, 'k'); rect(X + 7, Y, 1, 8, 'k'); rect(X + 2, Y, 1, 8, 'p');
+      if (top) { rect(X - 1, Y, 10, 2, 'k'); rect(X, Y + 1, 8, 1, 'p'); }
+    }
+  } else {
+    if (tt === 1) { // rooftop panels
+      if (top) { rect(X, Y, 8, 8, 'p'); rect(X, Y, 8, 1, 'n'); rect(X + 7, Y + 2, 1, 6, 'm'); }
+      else { rect(X, Y, 8, 8, 'k'); rect(X, Y, 8, 1, 'm'); if (cx % 4 === 0) rect(X + 3, Y + 3, 2, 2, 'n'); }
+    } else if (tt === 2) { // a hover plate
+      rect(X, Y, 8, 4, 'm'); rect(X, Y, 8, 1, 'p'); rect(X + 1, Y + 4, 6, 1, 'n'); rect(X + 2, Y + 5 + ((t >> 3) & 1), 4, 1, 'n');
+    } else { // a neon pylon
+      rect(X, Y, 8, 8, 'k'); rect(X + 3, Y, 2, 8, 'm');
+      if ((cy + (t >> 4)) % 3 === 0) rect(X + 3, Y + 3, 2, 2, 'n');
+      if (top) rect(X, Y, 8, 1, 'n');
+    }
+  }
+}
+function drawWorld() {
+  background();
   const c0 = Math.floor(cam / T);
   for (let cx = c0; cx <= c0 + W / T + 1; cx++) {
     const X = cx * T - cam;
-    if (tile(cx, GROUND) === 0 && cx < COLS) { // the drained wetland: dry, cracked mud
-      rect(X, 128, 8, 16, 'o'); rect(X + (cx % 3) + 1, 130, 1, 5, 'k'); rect(X + 2, 134, 4, 1, 'k'); rect(X + 5 - (cx % 2), 136, 1, 6, 'k');
-    }
-    for (let cy = 0; cy < ROWS; cy++) {
-      const tt = tile(cx, cy), Y = cy * T;
-      if (tt === 1) {
-        if (tile(cx, cy - 1) !== 1) { rect(X, Y, 8, 8, 'm'); rect(X, Y, 8, 1, 'h'); rect(X + 1, Y + 4, 1, 1, 'k'); rect(X + 5, Y + 2, 1, 1, 'k'); rect(X + 3, Y + 6, 1, 1, 'k'); }
-        else { rect(X, Y, 8, 8, 'k'); rect(X + 2, Y + 3, 1, 1, 'm'); rect(X + 6, Y + 6, 1, 1, 'm'); }
-      } else if (tt === 2) {
-        rect(X, Y, 8, 6, 'm'); rect(X, Y, 8, 1, 'h'); rect(X, Y + 5, 8, 1, 'k');
-        rect(X + 1, Y + 6, 1, 2, 'k'); rect(X + 4, Y + 6, 1, 1, 'k'); rect(X + 6, Y + 6, 1, 2, 'k');
-      } else if (tt === 3) {
-        rect(X, Y, 8, 8, 'p'); rect(X + 1, Y, 1, 8, 'k'); rect(X + 4, Y, 1, 8, 'k'); rect(X + 6, Y, 1, 8, 'k'); rect(X + 2, Y, 1, 8, 'm');
-        if (tile(cx, cy - 1) !== 3) { rect(X, Y, 8, 1, 'k'); rect(X + 1, Y - 2, 1, 2, 'k'); rect(X + 4, Y - 3, 1, 3, 'k'); rect(X + 6, Y - 1, 1, 1, 'k'); }
-      }
-    }
+    if (tile(cx, GROUND) === 0 && cx < COLS) pit(X, cx);
+    for (let cy = 0; cy < ROWS; cy++) { const tt = tile(cx, cy); if (tt) drawTile(tt, cx, cy, X, cy * T); }
   }
   checks.forEach((c, i) => { if (!i) return; const X = c * T - cam; rect(X, 108, 1, 12, 'k'); rect(X + 1, 108, 5, 4, i <= checkpoint ? 'k' : 'p'); });
   blit(NEST, HOME * T + 8 - cam, GROUND * T - 5);
@@ -371,11 +511,9 @@ function drawWorld() {
     if (e.kind === 'egg') {
       if (!e.dead) blit((t >> 4) & 1 ? EGG_A : EGG_B, X, e.y);
       else if (e.dead < 40) blit(EGG_CRACKED, X, e.y + 4);
-    } else if (e.vx || e.dead) {
-      blit(BOAT, X, e.y);
-      rect(X + 12, e.y + 3 + ((t >> 1) & 1) * 2, 1, 2, 'k'); // the spinning fan
-    }
+    } else if (e.y < H) blit(HUNTER, X - 2, e.y);
   }
+  for (const b of bullets) { rect(b.x - cam, b.y, 3, 2, 'r'); rect(b.x - cam - Math.sign(b.vx) * 3, b.y, 2, 2, 'o'); }
 }
 function drawBird() {
   if (p.inv && (t >> 2) & 1) return;
@@ -383,12 +521,20 @@ function drawBird() {
             : p.flapping ? ((t >> 3) & 1 ? BIRD_FLAP : BIRD_A) : p.vy < 0 ? BIRD_FLAP : BIRD_A;
   blit(img, p.x - cam + (p.face > 0 ? -2 : -4), p.y - 2 + (p.crouch ? 1 : 0), p.face < 0);
 }
+function drawFizzle() { // the bird breaks apart into drifting pixels
+  const k = 1 - dyingT / 50, X = p.x - cam + (p.face > 0 ? -2 : -4), Y = p.y - 2;
+  BIRD_A.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (!C[ch] || Math.random() < k) return;
+    rect(X + (p.face < 0 ? BIRD_A.w - 1 - x : x) + (Math.random() - .5) * k * 8, Y + y - Math.random() * k * 10, 1, 1, ch);
+  }));
+}
 const clock = () => { const s = Math.floor(frames / 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function drawHud() {
   rect(0, 0, W, 11, 'k');
   for (let i = 0; i < lives; i++) blit(HEART, 2 + i * 9, 3);
-  blit(FISH, 34, 4);
-  text(String(fish.filter(f => f.got).length).padStart(2, '0') + '/' + fish.length, 45, 2, 'h');
+  blit(FISH, 31, 4);
+  text(String(fish.filter(f => f.got).length).padStart(2, '0') + '/' + fish.length, 41, 2, 'h');
+  text('L' + (level + 1), 90, 2, 'h');
   text(clock(), 158, 2, 'h', 'right');
 }
 function wrap(s, max) { // split into lines of at most max characters, at spaces
@@ -417,23 +563,35 @@ function draw() {
   }
   cam = Math.round(Math.max(0, Math.min(COLS * T - W, p.x - 60)));
   drawWorld();
-  if (state !== 'dead' || p.y <= 124) drawBird();
+  if (state === 'dying') drawFizzle();
+  else if (state !== 'dead' && state !== 'over') drawBird();
   drawHud();
-  if (state === 'dead' || state === 'over') {
+  if (state === 'play' && levelT < 150) { // the level's name, for a moment
+    box(16, 40, 128, 36);
+    text('LEVEL ' + (level + 1), 80, 47, 'k', 'center');
+    text(LEVELS[level].name, 80, 61, 'k', 'center');
+  } else if (state === 'dead' || state === 'over') {
     box(4, 14, 152, 118);
     text(state === 'over' ? 'GAME OVER' : cause, 80, 21, 'r', 'center');
     if (state === 'over') text(cause, 80, 31, 'k', 'center');
     wrap(quote, 18).forEach((line, i) => text(line, 80, 46 + i * 11, 'k', 'center'));
     if (!deadT && blink()) text('PRESS START', 80, 117, 'k', 'center');
+  } else if (state === 'clear') {
+    box(8, 24, 144, 92);
+    text('LEVEL ' + (level + 1) + ' CLEAR!', 80, 32, 'k', 'center');
+    text('LUNGFISH ' + fish.filter(f => f.got).length + '/' + fish.length, 80, 48, 'k', 'center');
+    text('NEXT:', 80, 66, 'k', 'center');
+    text(LEVELS[level + 1].name, 80, 78, 'k', 'center');
+    if (!deadT && blink()) text('PRESS START', 80, 100, 'k', 'center');
   } else if (state === 'win') {
     box(4, 16, 152, 104);
     text('HOME AT LAST!', 80, 24, 'k', 'center');
-    text('LUNGFISH ' + fish.filter(f => f.got).length + '/' + fish.length, 80, 40, 'k', 'center');
+    text('LUNGFISH ' + fishGot + '/' + fishAll, 80, 40, 'k', 'center');
     text('TIME ' + clock(), 80, 52, 'k', 'center');
     text('Real shoebills', 80, 68, 'k', 'center');
     text('are listed as', 80, 78, 'k', 'center');
     text('VULNERABLE', 81, 89, 'k', 'center'); text('VULNERABLE', 80, 88, 'o', 'center');
-    if (blink()) text('PRESS START', 80, 104, 'k', 'center');
+    if (!deadT && blink()) text('PRESS START', 80, 104, 'k', 'center');
   }
 }
 
@@ -465,14 +623,7 @@ setInterval(() => { // schedule a little ahead of the audio clock, so the beat s
     beat++; nextAt += EIGHTH;
   }
 }, 25);
-function jingle() { // F pentatonic run up to the high F
-  if (!audio || muted) return;
-  [65, 67, 69, 72, 74, 77].forEach((m, i) => tone('square', m, audio.currentTime + .1 + i * .09, i === 5 ? .6 : .09, .06));
-}
-function chirp() { // a lungfish: two quick notes up
-  if (!audio || muted) return;
-  tone('square', 84, audio.currentTime, .06, .05); tone('square', 89, audio.currentTime + .06, .12, .05);
-}
+
 // ---------- sound effects: each takes the audio time to start at; play() skips them when muted ----------
 const play = fn => { if (audio && !muted) fn(audio.currentTime); };
 function sweep(type, f0, f1, at, len, vol, wobble = 0) { // a tone gliding from f0 to f1 Hz, held, then faded
@@ -496,6 +647,8 @@ function hiss(at, len, vol, f0, f1, q = 1) { // noise through a band filter slid
   g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.001, at + len);
   s.connect(f).connect(g).connect(audio.destination); s.start(at); s.stop(at + len);
 }
+function jingle(at) { [65, 67, 69, 72, 74, 77].forEach((m, i) => tone('square', m, at + .1 + i * .09, i === 5 ? .6 : .09, .06)); } // F pentatonic up to high F
+function chirp(at) { tone('square', 84, at, .06, .05); tone('square', 89, at + .06, .12, .05); } // a lungfish
 // Real shoebills clatter their bills like a machine gun, and also whine, croak and moo; chicks beg with hiccups.
 function clatter(at) { for (let i = 0; i < 16; i++) hiss(at + i * .045, .03, .5 * (1 - i / 18), 1400 + (i % 2) * 500, 1400 + (i % 2) * 500, 2); }
 function scream(at) { // a whine that rises, then breaks into a hoarse croak
@@ -503,8 +656,14 @@ function scream(at) { // a whine that rises, then breaks into a hoarse croak
   sweep('sawtooth', 1600, 300, at + .25, .45, .1, 90);
   hiss(at, .7, .12, 3000, 500, 3);
 }
+function fizzle(at) { // sinking an octave into a deep B-flat, crackling away
+  sweep('sawtooth', 116.54, 58.27, at, .8, .12, 6); // Bb2 down to Bb1
+  tone('triangle', 34, at + .5, 1.2, .25);         // Bb1, held
+  hiss(at, 1, .15, 2000, 120, 1);
+}
 function laugh(at) { for (let i = 0; i < 5; i++) sweep('square', 520 - i * 30, 780 - i * 30, at + i * .1, .07, .06); } // happy hiccups
 function ding(at) { tone('triangle', 82, at, .7, .14); tone('sine', 94, at, .5, .05); } // A#5, with A#6 on top
+function bang(at) { sweep('square', 220, 50, at, .3, .06); hiss(at, .25, .18, 1800, 200, 1); } // a slowed-down gunshot
 function burn(at) { // a roaring whoosh with crackles
   hiss(at, .6, .3, 300, 3000, .7);
   for (let i = 0; i < 10; i++) hiss(at + Math.random() * .5, .015, .35, 4000, 4000, 1);
