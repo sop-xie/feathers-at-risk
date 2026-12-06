@@ -6,10 +6,13 @@
   <title>Shoebill Swamp · Feathers at Risk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Cinzel:wght@600&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <!-- only the theme: the first level reads its colors from the CSS variables there -->
   <link rel="stylesheet" href="css/theme.css">
   <style>
+    /* the visual novel's hand-lettered font, Latin subset (SIL OFL, see fonts/gaegu/OFL.txt) */
+    @font-face { font-family: Gaegu; src: url(fonts/gaegu/Gaegu-Regular.ttf) format('truetype'); font-weight: 400; }
+    @font-face { font-family: Gaegu; src: url(fonts/gaegu/Gaegu-Bold.ttf) format('truetype'); font-weight: 700; }
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--ink); font-family: var(--sans); font-size: 22px; }
     h1 { margin: 0; font-family: var(--pixel); font-size-adjust: none; font-size: clamp(14px, 2vw, 22px); font-weight: 400; text-shadow: .1em .1em 0 var(--mid); }
     .handheld { padding: 18px; background: var(--ink-2); border: 4px solid var(--ink); box-shadow: inset -4px -4px 0 var(--ink), inset 4px 4px 0 var(--muted); }
@@ -23,7 +26,6 @@
   <div class="handheld">
     <canvas id="screen" width="160" height="144" role="img" aria-label="Shoebill Swamp: two side-scrolling platform levels, a top-down street fight, a first-person escape through the dark, then a dating sim at the top of the tower"></canvas>
   </div>
-  <p><kbd>←</kbd> <kbd>→</kbd> walk · <kbd>Z</kbd> / <kbd>Space</kbd> jump, hold to flap · in the city: arrows move, <kbd>Z</kbd> spit · in the dark: <kbd>↑</kbd> <kbd>↓</kbd> walk, <kbd>←</kbd> <kbd>→</kbd> turn, <kbd>1</kbd>–<kbd>3</kbd> / <kbd>Q</kbd> beak · at the summit: <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Z</kbd> talk · <kbd>Enter</kbd> start · <kbd>R</kbd> restart · <kbd>M</kbd> sound</p>
   <p><a href="index.html">← Back to Feathers at Risk</a></p>
 
 <script>
@@ -199,29 +201,24 @@ const UP_ROWS = [ // b bill, o its ridge, r the big head, c wing edges
   '..kmmkkkkmmk..',
 ];
 const DOWN_ROWS = [
-  '....kkkkkk....',
-  '...kmmmmmmk...',
-  '..kmmmmmmmmk..',
-  '..kmhkmmkhmk..',
-  '..kmmkbbkmmk..',
-  '.kkmkbbbbkmkk.',
-  'kmmkbbbbbbkmmk',
-  'kmmkbbbbbbkmmk',
-  'kmckbbbbbbkcmk',
-  'kmckbbbbbbkcmk',
-  'kmcmkbbbbkmcmk',
-  'kmmmkbkkbkmmmk',
-  'kmmmmkkkkmmmmk',
-  '.kmmmmmmmmmmk.',
-  '..kmmmmmmmmk..',
-  '...kkmmmmkk...',
-  '....kmmmmk....',
-  '.....kkkk.....',
+  '...kkkkkk...',
+  '..kmmmmmmk..',
+  '.kmhkmmkhmk.',
+  '.kmmkbbkmmk.',
+  '.kmkbbbbkmk.',
+  'kmmkbbbbkmmk',
+  'kmckbbbbkcmk',
+  'kmckbbbbkcmk',
+  'kmcmkbbkmcmk',
+  'kmmmkkkkmmmk',
+  '.kmmmmmmmmk.',
+  '..kmmmmmmk..',
+  '...kkkkkk...',
 ];
 const BIRD_UP = sprite([...UP_ROWS, '...kk....kk...', '..kk......kk..'], 'BIRD');
 const BIRD_UP_B = sprite([...UP_ROWS, '....kk..kk....', '....k....k....'], 'BIRD');
-const BIRD_DOWN = sprite([...DOWN_ROWS, '...kk....kk...', '..kk......kk..'], 'BIRD');
-const BIRD_DOWN_B = sprite([...DOWN_ROWS, '....kk..kk....', '....k....k....'], 'BIRD');
+const BIRD_DOWN = sprite([...DOWN_ROWS, '...kk..kk...', '..kk....kk..'], 'BIRD');
+const BIRD_DOWN_B = sprite([...DOWN_ROWS, '....k..k....', '....k..k....'], 'BIRD');
 const GANG_ROWS = [ // a trafficker in a sharp suit, seen from the front
   '...kkkk...',
   '..kkkkkk..',
@@ -340,7 +337,7 @@ function chase(o, vx, vy) { // walks that way, and around whatever is in the way
   if (o.x === bx && o.y === by) o.around = -o.around;
 }
 function hurt(why, sound) { // 5 hits a life in the city
-  if (p.inv || state !== 'play') return;
+  if (p.inv || p.dash || state !== 'play') return; // nothing lands mid-dash
   if (--p.hp <= 0) return die(why, sound);
   p.inv = 70; shake = 8; freeze = 3; play(ouch); burst(p.x + 4, p.y + 4, 8, ['#ff3a6a', '#ffffff'], 1.4);
 }
@@ -378,10 +375,13 @@ function arenaStep() {
   if (phase === 'cut1' || phase === 'cut2') return cutStep();
   if (phase === 'got') { if (--gotT <= 0) startPhase('rush'); return; } // holding the katana up high
   const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-  if (dx || dy) {
-    p.fx = dx; p.fy = dy; p.dir = dx ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); p.step++;
-    const v = dx && dy ? .74 : 1.05; slide(p, dx * v, dy * v);
-  }
+  p.hold = dx || dy ? (p.hold || 0) + 1 : 0;
+  if (dx && dy) p.diag = 8; else if (p.diag) p.diag--; // a diagonal tap survives letting go of its two keys a frame apart
+  if ((dx || dy) && !(p.diag && !(dx && dy))) { p.fx = dx; p.fy = dy; p.dir = dx ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); }
+  if (p.hold > 6 && !p.dash) { p.step++; const v = dx && dy ? .74 : 1.05; slide(p, dx * v, dy * v); } // a short tap only aims
+  if (p.dashCd) p.dashCd--;
+  if (pressed.dash && !p.dashCd) { p.dash = 12; p.dashCd = 45; play(flutter); }
+  if (p.dash) { p.dash--; const n = Math.hypot(p.fx, p.fy); slide(p, p.fx / n * 2.8, p.fy / n * 2.8); p.step += 2; if (p.dash % 3 === 0) burst(p.x + 4, p.y + 8, 2, ['#c4d0de', '#ffffff'], .8); }
   if (p.inv) p.inv--;
   if (p.cool) p.cool--;
   if (p.slash) p.slash--;
@@ -657,6 +657,8 @@ function drawPlayer() {
   if (state === 'dying') return drawFizzle(img, X, Y, p.dir === 'left');
   if (state !== 'play' && state !== 'win' || (p.inv && (t >> 2) & 1)) return;
   blit(img, X, Y, p.dir === 'left');
+  if (p.dash) for (const s of [-1, 1]) { const up = p.dash & 2 ? -3 : 1, wx = s < 0 ? X - 6 : X + img.w; // wings flapping either side
+    rect(wx, Y + 6 + up, 6, 3, 'k'); rect(wx + (s < 0 ? 1 : 0), Y + 7 + up, 5, 1, '#c4d0de'); rect(wx + (s < 0 ? 0 : 3), Y + 9 + up, 3, 2, 'k'); }
   if (phase === 'got') { // the katana held up high, glinting
     rect(X + 6, Y - 16, 2, 13, '#e8fbff'); rect(X + 7, Y - 16, 1, 13, '#9fb4c8'); rect(X + 4, Y - 3, 6, 1, '#f2c230'); rect(X + 6, Y - 2, 2, 3, '#c03cff');
     for (let k = 0; k < 4; k++) { const a = t * .1 + k * 1.57; rect(X + 7 + Math.cos(a) * 10, Y - 10 + Math.sin(a) * 10, 1, 1, '#fff7c0'); }
@@ -698,11 +700,11 @@ function drawArena() {
   if (state === 'play' && levelT < 150) {
     box(12, 34, 136, 70);
     text('LEVEL 3', 80, 41, 'k', 'center'); text(LEVELS[level].name, 80, 54, 'k', 'center');
-    text('ARROWS: MOVE', 80, 72, 'm', 'center'); text('Z: SPIT', 80, 85, 'm', 'center');
+    text('WASD: MOVE, TAP: AIM', 80, 68, 'm', 'center'); text('SPACE: SPIT', 80, 80, 'm', 'center'); text('SHIFT: DASH', 80, 92, 'm', 'center');
   } else if (phase === 'got') {
     const y = p.y - cy > 72 ? 14 : 96; // out of the way of the bird holding it up
     box(8, y, 144, 44);
-    text('YOU GOT THE', 80, y + 6, 'k', 'center'); text('KATANA!', 80, y + 17, 'r', 'center'); text('Z: SLICE', 80, y + 30, 'm', 'center');
+    text('YOU GOT THE', 80, y + 6, 'k', 'center'); text('KATANA!', 80, y + 17, 'r', 'center'); text('SPACE: SLICE', 80, y + 30, 'm', 'center');
   } else if (state === 'play' && banner) {
     text(bannerText, 81, 61, 'k', 'center'); text(bannerText, 80, 60, 'n', 'center');
   }
@@ -718,11 +720,11 @@ const zbuf = new Float32Array(FW), VIG = new Float32Array(FW * FH), GRAIN = new 
 for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const dx = (x - FW / 2) / (FW / 2), dy = (y - FH * .55) / (FH / 2); VIG[y * FW + x] = Math.max(.08, 1 - (dx * dx + dy * dy) * .5); }
 for (let i = 0; i < GRAIN.length; i++) GRAIN[i] = (Math.random() - .5) * 16; // film grain
 // 1 concrete, 2 rusted steel, 3 old tile, 4 the way out; S start, h a Hollow, L a hanging lamp, f a lungfish (heals), c checkpoint,
-// g the scatter gland, r the bile-jet gland (beak upgrades)
+// g the scatter gland, r the bile-jet gland (beak upgrades), k the red key that opens the way out
 const FMAP = [
   '11111111111111111111',
   '1S..1.....h1...L..h1',
-  '1...1.L..g.1.......1',
+  '1...1.L..g.1......k1',
   '1L..1......1..222..1',
   '1...111.1111..2f2..1',
   '1............L2.2..1',
@@ -748,7 +750,7 @@ const GUNS = [ // what the beak can do: tap Z for spit and scatter, hold Z for t
 const MW = 20, MH = 20, LM = new Float32Array(80 * 80); // LM: the lamps' light, 4 samples per tile
 const fgrid = new Uint8Array(MW * MH);
 let ftex = null, fspr = null, BILL = null, BILLSH = null, REDV = null;
-let hollows = [], orbs = [], fspits = [], flamps = [], fguns = [], stalk = null, stalkT = 0, fmsg = null, fcheck = null, fstart = null, flick = 1, flickT = 0, fpsOn = false;
+let fkey = null, fknock = 0, hollows = [], orbs = [], fspits = [], flamps = [], fguns = [], stalk = null, stalkT = 0, fmsg = null, fcheck = null, fstart = null, flick = 1, flickT = 0, fpsOn = false;
 const wallAt = (x, y) => { const c = Math.floor(x), r = Math.floor(y); return c < 0 || r < 0 || c >= MW || r >= MH ? 1 : fgrid[r * MW + c]; };
 const lmAt = (x, y) => { const lx = (x * 4) | 0, ly = (y * 4) | 0; return lx >= 0 && ly >= 0 && lx < 80 && ly < 80 ? LM[ly * 80 + lx] : 0; };
 function sight(ax, ay, bx, by) { // nothing solid between two points
@@ -835,6 +837,7 @@ function doorTex() { // a steel door with light leaking round it, a green sign a
     if (edge) { put(T, i, 255, 236, 196); T.g[i] = 1; }
     else if (frame) put(T, i, 40 + n[i] * 20, 38 + n[i] * 18, 36 + n[i] * 16);
     else { put(T, i, 70 + n[i] * 30, 72 + n[i] * 30, 74 + n[i] * 28); if (y > 24 && y < 30 && x > 24 && x < 40) { put(T, i, 255, 246, 220); T.g[i] = 1; } }
+    if (y >= 34 && y <= 40 && x >= 44 && x <= 49) { const lit = y > 35 && y < 39 && x > 45 && x < 48; put(T, i, lit ? 255 : 40, lit ? 40 : 10, lit ? 30 : 10); T.g[i] = lit ? 1 : 0; } // the key reader
     if (y >= 3 && y <= 10 && x >= 22 && x <= 41) { const lit = y > 4 && y < 9 && x > 23 && x < 40; put(T, i, lit ? 60 : 20, lit ? 230 : 70, lit ? 110 : 40); T.g[i] = 1; }
   }
   return T;
@@ -924,6 +927,7 @@ function fpsAssets() {
     fish: spriteTex(32, 12, g => { g.fillStyle = '#3e3e22'; g.beginPath(); g.ellipse(15, 7, 14, 3.6, 0, 0, 7); g.fill(); g.fillStyle = '#6a6638'; g.beginPath(); g.ellipse(13, 8.6, 10, 1.4, 0, 0, 7); g.fill();
       g.fillStyle = '#2a2a16'; g.beginPath(); g.moveTo(28, 7); g.lineTo(32, 3); g.lineTo(32, 11); g.fill(); g.fillStyle = '#d8d0a0'; g.fillRect(4, 6, 1, 1); }, () => false),
     orb: spriteTex(16, 16, g => { const b = g.createRadialGradient(8, 8, .5, 8, 8, 7.5); b.addColorStop(0, '#f4ffd8'); b.addColorStop(.45, '#a8e848'); b.addColorStop(1, 'rgba(60,110,20,0)'); g.fillStyle = b; g.fillRect(0, 0, 16, 16); }, () => true),
+    key: spriteTex(20, 14, g => { g.fillStyle = '#5a0808'; g.fillRect(1, 1, 18, 12); g.fillStyle = '#ff3a2a'; g.fillRect(2, 2, 16, 10); g.fillStyle = '#ffd0c0'; g.fillRect(4, 4, 6, 2); g.fillStyle = '#2a0404'; g.fillRect(12, 8, 5, 2); }, r => r > 200),
     gland1: spriteTex(16, 20, glandPaint('#ffd27a', '#c86a10'), r => r > 220), gland2: spriteTex(16, 20, glandPaint('#e4ff9a', '#4a9a10'), (r, g) => g > 220),
     stalk: [stalkPaint(0), stalkPaint(1)].map(f => spriteTex(64, 40, f, r => r > 150)),
     spit: spriteTex(12, 12, g => { const b = g.createRadialGradient(5, 5, .5, 6, 6, 5.5); b.addColorStop(0, '#ffffff'); b.addColorStop(.6, '#b8d4e4'); b.addColorStop(1, 'rgba(120,150,170,0)'); g.fillStyle = b; g.fillRect(0, 0, 12, 12); }, () => true),
@@ -958,6 +962,7 @@ function fpsLoad() { // reads the map; lights it once
     if (ch === 'L') flamps.push({ x: cx, y: cy });
     if (ch === 'f') fish.push({ x: cx, y: cy, got: false });
     if (ch === 'g' || ch === 'r') fguns.push({ x: cx, y: cy, w: ch === 'g' ? 1 : 2, got: false });
+    if (ch === 'k') fkey = { x: cx, y: cy, got: false };
     if (ch === 'c') { fcheck = { x: cx, y: cy, a: 0, on: false }; flamps.push({ x: cx, y: cy }); }
   }));
   const ex = 18.5, ey = 18.5; // the light from the door out
@@ -1015,6 +1020,7 @@ function render3d() {
   }
   for (const o of orbs) spr.push({ x: o.x, y: o.y, T: fspr.orb, h: .2, z: .38 });
   for (const s of fspits) spr.push({ x: s.x, y: s.y, T: fspr.spit, h: s.size, z: .36 });
+  if (fkey && !fkey.got) spr.push({ x: fkey.x, y: fkey.y, T: fspr.key, h: .14, z: .15 + Math.sin(t * .08) * .04 });
   for (const g of fguns) if (!g.got) spr.push({ x: g.x, y: g.y, T: g.w === 1 ? fspr.gland1 : fspr.gland2, h: .2, z: .05 + Math.sin(t * .06) * .03 });
   if (stalk) { const k = stalk.dead ? Math.min(1, stalk.dead / 30) : 0; spr.push({ x: stalk.x, y: stalk.y, T: fspr.stalk[(stalk.step * 6 | 0) & 1], h: .62 * (1 - k * .85), z: 0, flash: stalk.flash }); }
   const inv = 1 / (pX * dY - dX * pY);
@@ -1079,7 +1085,7 @@ function fpsStep() {
   if (fmsg && --fmsg.t <= 0) fmsg = null;
   for (const g of fguns) if (!g.got && Math.hypot(g.x - p.x, g.y - p.y) < .5) {
     g.got = true; p.guns[g.w] = true; p.gun = g.w; play(gulp); play(squish);
-    fmsg = { s: GUNS[g.w].name + '!', s2: g.w === 1 ? 'TAP Z: A WIDE BLAST' : 'HOLD Z: A STREAM', s3: '1 2 3 OR Q: SWITCH', t: 200 };
+    fmsg = { s: GUNS[g.w].name + '!', s2: g.w === 1 ? 'TAP SPACE: WIDE BLAST' : 'HOLD SPACE: A STREAM', s3: '1 2 3 OR Q: SWITCH', t: 200 };
   }
   for (const s of fspits) {
     s.x += s.vx; s.y += s.vy; s.life--;
@@ -1122,7 +1128,11 @@ function fpsStep() {
   stalkStep();
   for (const f of fish) if (!f.got && Math.hypot(f.x - p.x, f.y - p.y) < .45) { f.got = true; p.hp = Math.min(5, p.hp + 1); play(gulp); }
   if (fcheck && !fcheck.on && Math.hypot(fcheck.x - p.x, fcheck.y - p.y) < .6) { fcheck.on = true; play(clunk); }
-  if (state === 'play' && Math.hypot(18.5 - p.x, 18.5 - p.y) < .75) { // reached the door out
+  if (fkey && !fkey.got && Math.hypot(fkey.x - p.x, fkey.y - p.y) < .5) { fkey.got = true; play(clunk); play(squish); fmsg = { s: 'RED KEY', s2: 'THE DOOR OUT', s3: 'WILL OPEN NOW', t: 180 }; }
+  if (fknock) fknock--;
+  const atDoor = state === 'play' && Math.hypot(18.5 - p.x, 18.5 - p.y) < .75;
+  if (atDoor && fkey && !fkey.got) { if (!fknock) { fknock = 120; play(clunk); fmsg = { s: 'LOCKED', s2: 'FIND THE RED KEY', s3: '', t: 120 }; } }
+  else if (atDoor) { // reached the door out, key in beak
     fishGot += fish.filter(f => f.got).length; fishAll += fish.length; deadT = 60; play(doorOpen);
     state = level < LEVELS.length - 1 ? 'clear' : 'win';
   }
@@ -1169,12 +1179,13 @@ function drawFps() {
   const G = GUNS[p.gun];
   text(G.name, 4, 135, '#000000'); text(G.name, 3, 134, '#c8b8a0'); // the beak's mode, bottom left, out of the bill's way
   for (let i = 0; i < 3; i++) if (p.guns[i]) { const x = 4 + G.name.length * 8 + i * 9; text(String(i + 1), x + 1, 135, '#000000'); text(String(i + 1), x, 134, i === p.gun ? '#e8dcc8' : '#5a5046'); }
+  if (fkey && fkey.got) { rect(146, 12, 11, 7, '#000000'); rect(147, 13, 9, 5, '#ff3a2a'); rect(148, 14, 3, 1, '#ffd0c0'); }
   if (fmsg && state === 'play') {
-    text(fmsg.s, 80, 40, '#f2c890', 'center'); text(fmsg.s2, 80, 54, '#a09080', 'center'); text(fmsg.s3, 80, 66, '#a09080', 'center');
+    for (const [str, y, c] of [[fmsg.s, 40, '#f2c890'], [fmsg.s2, 54, '#c8b8a0'], [fmsg.s3, 66, '#c8b8a0']]) { text(str, 81, y + 1, '#000000', 'center'); text(str, 80, y, c, 'center'); } // shadowed, so it reads over the lit door
   } else if (state === 'play' && levelT < 180) {
     const a = Math.min(1, (180 - levelT) / 40);
     ctx.globalAlpha = a; text('LEVEL 4', 80, 50, '#8a7a6a', 'center'); text(LEVELS[level].name, 80, 62, '#e8dcc8', 'center');
-    text('ARROWS: WALK, TURN', 80, 86, '#8a7a6a', 'center'); text('Z: SPIT', 80, 98, '#8a7a6a', 'center'); ctx.globalAlpha = 1;
+    text('WASD: WALK, TURN', 80, 86, '#8a7a6a', 'center'); text('SPACE: SPIT', 80, 98, '#8a7a6a', 'center'); ctx.globalAlpha = 1;
   }
 }
 
@@ -1260,11 +1271,11 @@ const doorOpen = at => { osc('sawtooth', 58, 46, at, 1.8, .03, .6, .2, 300); noi
 // ---------- level 5, the summit: a visual novel at the top of the tower ----------
 // Painted at 320x288 (twice the game's pixels) with canvas paths, then cut down to fewer shades with an ordered dither,
 // so it reads as rich hi-bit pixel art. All designs below are in the game's 160x144 units; the canvases scale by 2.
-const vnc = document.createElement('canvas'); vnc.width = 320; vnc.height = 288;
+const vnc = document.createElement('canvas'); vnc.width = 640; vnc.height = 576; // 4x the game's pixels, so the inked art stays sharp
 const vctx = vnc.getContext('2d');
 let vnOn = false, vn = null, VART = null;
-const SERIF = ['500', 5.8, '"Cormorant Garamond", Georgia, serif'], CAPS = ['600', 5, 'Cinzel, Georgia, serif'];
-// A dating sim. Four of them wait at the top: shy Mira, intimidating Theo, loud Juno, edgy Dax. They all love your
+const SERIF = ['400', 5.8, 'Gaegu, "Comic Sans MS", sans-serif'], CAPS = ['700', 6.2, 'Gaegu, "Comic Sans MS", sans-serif']; // the VN's lettering
+// A dating sim. Four of them wait at the top: shy Mira, intimidating Wei, loud Juno, edgy Dax. They all love your
 // features and know your numbers (real shoebill facts). You answer mostly as a shoebill would. Something is off up here.
 // Node: C = 'who:expression' on screen ('*' = whoever you chose), who = speaker, choices = [label, next, {who: affection}].
 const VN = {
@@ -1277,12 +1288,12 @@ const VN = {
   m3a: { C: 'mira:sad', who: 'MIRA', text: "...You win. I'm looking at the floor now. The floor is very nice.", next: 'a1' },
   m3b: { C: 'mira:smile', who: 'MIRA', text: 'Did you just... moo? My grandmother would adore you. In Chinese we call you jīngtóuguàn, the whale-headed stork. It suits you. Sorry. I am writing that down.', next: 'a1' },
   m3c: { C: 'mira:surprised', who: 'MIRA', text: 'Eep! Like a drumroll! Listen, the whole aviary is answering you.', next: 'a1' },
-  a1: { C: 'theo:n', who: 'THEO', text: "So. The bird who walked out of the basement. I'm Theo. I run security up here. Nothing reaches this floor without going through me. ...You went through everything.", next: 'a2' },
-  a2: { C: 'theo:smile', who: 'THEO', text: 'Up to a meter and a half tall. A bill like a war axe. You hunt by waiting until the world makes a mistake. I respect that. More than I can say.',
+  a1: { C: 'theo:n', who: 'WEI', text: "So. The bird who walked out of the basement. I'm Wei. I run security up here. Nothing reaches this floor without going through me. ...You went through everything.", next: 'a2' },
+  a2: { C: 'theo:smile', who: 'WEI', text: 'Up to a meter and a half tall. A bill like a war axe. You hunt by waiting until the world makes a mistake. I respect that. More than I can say.',
     choices: [['*bow, slowly*', 'a3a', { theo: 2 }], ['*stare*', 'a3b', { theo: 1 }], ['*hiccup*', 'a3c', { theo: 1 }]] },
-  a3a: { C: 'theo:surprised', who: 'THEO', text: 'Shoebills bow to greet each other. And you bowed to me. ...Careful. I might start to like you.', next: 'j1' },
-  a3b: { C: 'theo:smile', who: 'THEO', text: "A staring contest. With me. Bold. Your kind can hold still for hours, and I've got a shift at nine. ...You win.", next: 'j1' },
-  a3c: { C: 'theo:n', who: 'THEO', text: 'Was that a hiccup? Your chicks do that to beg for food. Are you begging, or are you teasing me?', next: 'j1' },
+  a3a: { C: 'theo:surprised', who: 'WEI', text: 'Shoebills bow to greet each other. And you bowed to me. ...Careful. I might start to like you.', next: 'j1' },
+  a3b: { C: 'theo:smile', who: 'WEI', text: "A staring contest. With me. Bold. Your kind can hold still for hours, and I've got a shift at nine. ...You win.", next: 'j1' },
+  a3c: { C: 'theo:n', who: 'WEI', text: 'Was that a hiccup? Your chicks do that to beg for food. Are you begging, or are you teasing me?', next: 'j1' },
   j1: { C: 'juno:smile', who: 'JUNO', text: "HI! Hi hi hi! I'm Juno! Oh my gosh, you're even bigger in person! Can I tell you your stats? I memorized your stats.", next: 'j2' },
   j2: { C: 'juno:surprised', who: 'JUNO', text: "Wingspan, two and a half meters! Weight, five point nine kilos! A bill a foot long! You live thirty-five years! You're basically a dinosaur and I'm OBSESSED.",
     choices: [['*clatter clatter clatter*', 'j3a', { juno: 2 }], ['*open your wings, once*', 'j3b', { juno: 1 }], ['*a low moo*', 'j3c', { juno: 1 }]] },
@@ -1296,12 +1307,12 @@ const VN = {
   v3b: { C: 'dax:sad', who: 'DAX', text: "Hey. Don't. ...Only a few thousand of you left out there, and almost half of all birds your size are threatened. I checked. Not that I care.", next: 'pick' },
   v3c: { C: 'dax:surprised', who: 'DAX', text: "You... bowed. To me. My gran in Cork would've loved you. My oma would call you a Schuhschnabel. Shoe-beak. ...Get up. People will see.", next: 'pick' },
   pick: { bird: true, text: 'The sun climbs. Someone mentions the terrace. Who do you follow?',
-    choices: [['Mira, who stares at the floor', 'dm1', { date: 'mira' }], ['Theo, who guards the door', 'da1', { date: 'theo' }], ['Juno, who knows your stats', 'dj1', { date: 'juno' }], ['Dax, who says he does not care', 'dv1', { date: 'dax' }]] },
+    choices: [['Mira, who stares at the floor', 'dm1', { date: 'mira' }], ['Wei, who guards the door', 'da1', { date: 'theo' }], ['Juno, who knows your stats', 'dj1', { date: 'juno' }], ['Dax, who says he does not care', 'dv1', { date: 'dax' }]] },
   dm1: { bg: 'sky', C: 'mira:smile', who: 'MIRA', text: "It's so quiet up here. Nobody ever leaves the summit, you know. I always thought that was sad. With you, it doesn't feel sad.", next: 'dm2' },
   dm2: { C: 'mira:smile', who: 'MIRA', text: "Your feathers are the colour of rain clouds. I'd like to sit with you until the rain comes. However long that takes.",
     choices: [['*lean against her*', 'end1'], ['*clatter, very softly*', 'end1']] },
-  da1: { bg: 'sky', C: 'theo:n', who: 'THEO', text: "From up here I can see every door in the city, and none of them can see me. That's the job.", next: 'da2' },
-  da2: { C: 'theo:smile', who: 'THEO', text: "I've watched a lot of things climb up here. You're the first one I didn't want to see go.",
+  da1: { bg: 'sky', C: 'theo:n', who: 'WEI', text: "From up here I can see every door in the city, and none of them can see me. That's the job.", next: 'da2' },
+  da2: { C: 'theo:smile', who: 'WEI', text: "I've watched a lot of things climb up here. You're the first one I didn't want to see go.",
     choices: [['*bow*', 'end1'], ['*stare into the sun*', 'end1']] },
   dj1: { bg: 'sky', C: 'juno:smile', who: 'JUNO', text: "Okay okay okay, fun fact: you can stand still for HOURS. So let's do it! Let's just stand here forever! I'll count!", next: 'dj2' },
   dj2: { C: 'juno:smile', who: 'JUNO', text: "...one thousand and one, one thousand and two... hey. You're really good at this. You're not even breathing.",
@@ -1317,205 +1328,180 @@ const VN = {
   end5: { text: 'The drips keep counting. Up here, there is only morning.', next: 'END' },
 };
 { let bg = 'lift'; for (const k in VN) bg = VN[k].bg ||= bg; } // a scene keeps the last background until it names a new one
-const NAMES = { theo: 'THEO', mira: 'MIRA', juno: 'JUNO', dax: 'DAX' };
+const NAMES = { theo: 'WEI', mira: 'MIRA', juno: 'JUNO', dax: 'DAX' };
 
-function dither(c, crisp) { // fewer shades, blended with a 4x4 ordered dither; sprites get hard edges
-  const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data, B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  for (let i = 0; i < d.length; i += 4) {
-    const px = (i >> 2) % c.width, py = ((i >> 2) / c.width) | 0, th = (B[(py & 3) * 4 + (px & 3)] / 16 - .5) * 14;
-    for (let k = 0; k < 3; k++) d[i + k] = Math.round((d[i + k] + th) / 12) * 12;
-    if (crisp) d[i + 3] = d[i + 3] > 120 ? 255 : 0;
-  }
-  g.putImageData(im, 0, 0); return c;
-}
-function canvas2(w, h, paint) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.scale(2, 2); paint(g, rng(w * 7 + h)); return c; }
+function canvas4(w, h, paint) { const c = document.createElement('canvas'); c.width = w * 4; c.height = h * 4; const g = c.getContext('2d'); g.scale(4, 4); paint(g, rng(w * 7 + h)); return c; }
 const lin = (g, x0, y0, x1, y1, stops) => { const L = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => L.addColorStop(o, c)); return L; };
 
-function atriumBg(g, R) { // a garden in the sky: ivory walls, arched windows full of morning, gold, marble, a gilded aviary
-  g.fillStyle = lin(g, 0, 0, 0, 92, [[0, '#e9e0cf'], [1, '#f6f0e4']]); g.fillRect(0, 0, 160, 92);
-  for (const [x0, x1] of [[6, 44], [116, 154], [60, 100]]) { // windows: sky, a few clouds, the city far below in haze
-    const arch = () => { g.beginPath(); g.moveTo(x0, 92); g.lineTo(x0, 30); g.arc((x0 + x1) / 2, 30, (x1 - x0) / 2, Math.PI, 0); g.lineTo(x1, 92); g.closePath(); };
-    g.save(); arch(); g.clip();
-    g.fillStyle = lin(g, 0, 10, 0, 92, [[0, '#8fb8e6'], [.6, '#cfe0f0'], [1, '#fbe2c4']]); g.fillRect(x0, 0, x1 - x0, 92);
-    g.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(x0 + R() * (x1 - x0), 40 + R() * 30, 8 + R() * 8, 2 + R() * 2, 0, 0, 7); g.fill(); }
-    g.fillStyle = 'rgba(150,165,190,.45)'; for (let x = x0; x < x1; x += 4) g.fillRect(x, 82 - R() * 10, 3, 12);
-    g.restore();
-    g.strokeStyle = '#c9a24a'; g.lineWidth = 1.6; arch(); g.stroke(); g.strokeStyle = '#e8cf8a'; g.lineWidth = .5; arch(); g.stroke();
-    g.strokeStyle = 'rgba(201,162,74,.8)'; g.lineWidth = .8; g.beginPath(); g.moveTo((x0 + x1) / 2, 12); g.lineTo((x0 + x1) / 2, 92); g.moveTo(x0, 58); g.lineTo(x1, 58); g.stroke();
+const inkPerson = (() => { // the four of them, half-body, inked: thick black outlines and one hard shadow per shape, drawn at 240x320 and kept at 2x
+  const W = 240, H = 320, HX = 120, HY = 92, INK = '#16121a', LINE = 3, SD = 7;
+  function part(g, path, base, shade, thin) { // fill, a hard shadow crescent away from the light (top left), then the ink line
+    g.beginPath(); path(); g.fillStyle = base; g.fill();
+    if (shade) { g.save(); g.beginPath(); path(); g.clip(); g.fillStyle = shade; g.fillRect(-W, -H, 3 * W, 3 * H); g.translate(-SD, -SD * .8); g.beginPath(); path(); g.fillStyle = base; g.fill(); g.restore(); }
+    g.beginPath(); path(); g.lineJoin = 'round'; g.lineWidth = thin ? LINE * .45 : LINE; g.strokeStyle = INK; g.stroke();
   }
-  for (const x of [48, 104]) { // columns
-    g.fillStyle = lin(g, x, 0, x + 10, 0, [[0, '#f8f4ec'], [.5, '#ffffff'], [1, '#d8cfbe']]); g.fillRect(x, 6, 10, 86);
-    g.fillStyle = '#c9a24a'; g.fillRect(x - 2, 4, 14, 3); g.fillRect(x - 2, 88, 14, 4); g.fillStyle = '#e8cf8a'; g.fillRect(x - 2, 4, 14, 1);
-    g.fillStyle = 'rgba(170,150,120,.25)'; for (let y = 10; y < 86; y += 3) g.fillRect(x + 2 + (y % 6 ? 0 : 4), y, 1, 2);
-  }
-  g.fillStyle = '#c9a24a'; g.fillRect(0, 0, 160, 3); g.fillRect(0, 90, 160, 2); // gold cornice and skirting
-  g.fillStyle = lin(g, 0, 92, 0, 144, [[0, '#efe8da'], [1, '#d6ccba']]); g.fillRect(0, 92, 160, 52); // marble floor
-  g.strokeStyle = 'rgba(201,162,74,.5)'; g.lineWidth = .5;
-  for (let k = -10; k <= 10; k++) { g.beginPath(); g.moveTo(80 + k * 6, 92); g.lineTo(80 + k * 30, 144); g.stroke(); }
-  for (let y = 96, s = 4; y < 144; y += s, s *= 1.35) { g.beginPath(); g.moveTo(0, y); g.lineTo(160, y); g.stroke(); }
-  g.fillStyle = 'rgba(255,255,255,.35)'; for (const [x0, x1] of [[6, 44], [60, 100], [116, 154]]) g.fillRect(x0 + 6, 92, x1 - x0 - 12, 40); // windows reflected in the polish
-  g.fillStyle = 'rgba(150,120,90,.12)'; for (let k = 0; k < 30; k++) { g.beginPath(); g.moveTo(R() * 160, 92 + R() * 50); g.quadraticCurveTo(R() * 160, 92 + R() * 50, R() * 160, 92 + R() * 50); g.lineWidth = .4; g.strokeStyle = 'rgba(150,130,110,.25)'; g.stroke(); } // veins
-  g.fillStyle = 'rgba(255,250,235,.12)'; // shafts of light
-  for (const x of [10, 64, 120]) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x + 30, 20); g.lineTo(x + 60, 144); g.lineTo(x + 18, 144); g.closePath(); g.fill(); }
-  g.fillStyle = '#e8dcc0'; g.fillRect(70, 84, 20, 8); g.fillStyle = '#c9a24a'; g.fillRect(68, 82, 24, 2); g.fillRect(68, 90, 24, 2); // the aviary on its plinth
-  g.strokeStyle = '#d4af37'; g.lineWidth = .7;
-  for (let k = 0; k <= 10; k++) { const x = 70 + k * 2; g.beginPath(); g.moveTo(x, 82); g.lineTo(x, 52); g.quadraticCurveTo(x, 40, 80, 36); g.stroke(); }
-  g.beginPath(); g.moveTo(68, 82); g.lineTo(92, 82); g.moveTo(69, 66); g.lineTo(91, 66); g.stroke(); g.fillStyle = '#d4af37'; g.beginPath(); g.arc(80, 35, 1.6, 0, 7); g.fill();
-  for (const x of [3, 157]) { // palms in gilded pots
-    g.fillStyle = '#f2ece0'; g.fillRect(x - 6, 76, 12, 14); g.fillStyle = '#c9a24a'; g.fillRect(x - 7, 76, 14, 2); g.fillRect(x - 6, 88, 12, 2);
-    g.strokeStyle = '#2e6a40'; g.lineWidth = 1.4;
-    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * .32; g.beginPath(); g.moveTo(x, 76); g.quadraticCurveTo(x + Math.cos(a) * 16, 76 + Math.sin(a) * 26, x + Math.cos(a) * 26, 60 + Math.sin(a) * 10 + Math.abs(k - 4) * 4); g.stroke(); }
-    g.strokeStyle = '#5a9a5a'; g.lineWidth = .5; for (let k = 0; k < 9; k += 2) { const a = -Math.PI / 2 + (k - 4) * .32; g.beginPath(); g.moveTo(x, 76); g.quadraticCurveTo(x + Math.cos(a) * 16, 76 + Math.sin(a) * 26, x + Math.cos(a) * 24, 60 + Math.sin(a) * 10 + Math.abs(k - 4) * 4); g.stroke(); }
-  }
-}
-function skyBg(g, R) { // the terrace at sunrise, over a sea of cloud
-  g.fillStyle = lin(g, 0, 0, 0, 74, [[0, '#3a5a9a'], [.45, '#b88aa8'], [.8, '#f6a878'], [1, '#ffe2b0']]); g.fillRect(0, 0, 160, 74);
-  for (let r = 30; r > 4; r -= 4) { g.fillStyle = `rgba(255,236,190,${.06 + (30 - r) / 120})`; g.beginPath(); g.arc(80, 72, r, 0, 7); g.fill(); }
-  g.fillStyle = '#fff6dc'; g.beginPath(); g.arc(80, 72, 6, 0, 7); g.fill();
-  for (const [y, c, hi] of [[70, '#f2c4b4', '#ffe0c8'], [80, '#e2aab0', '#f6c8c0'], [92, '#c8909e', '#e8b0b0'], [104, '#a87890', '#c89aa8']]) {
-    g.fillStyle = c; g.fillRect(0, y + 4, 160, 144 - y);
-    for (let x = -10; x < 170; x += 8 + R() * 10) { const r = 6 + R() * 8; g.fillStyle = c; g.beginPath(); g.ellipse(x, y + 4, r, r * .55, 0, 0, 7); g.fill(); g.fillStyle = hi; g.beginPath(); g.ellipse(x - 1, y + 2, r * .7, r * .3, 0, Math.PI, 0); g.fill(); }
-  }
-  g.fillStyle = 'rgba(255,240,210,.35)'; g.fillRect(70, 74, 20, 30); // the sun's path on the cloud
-  g.fillStyle = lin(g, 0, 86, 0, 102, [[0, '#fbf4e8'], [1, '#d8cbb6']]); g.fillRect(0, 86, 160, 4); g.fillRect(0, 100, 160, 44); // the balustrade
-  for (let x = 2; x < 160; x += 9) { g.fillStyle = '#efe6d6'; g.beginPath(); g.moveTo(x, 90); g.quadraticCurveTo(x - 2, 95, x + 1, 100); g.lineTo(x + 5, 100); g.quadraticCurveTo(x + 8, 95, x + 6, 90); g.fill(); g.fillStyle = 'rgba(160,120,100,.3)'; g.fillRect(x + 4, 91, 2, 9); }
-  g.fillStyle = '#c9a24a'; g.fillRect(0, 85, 160, 1.2); g.fillRect(0, 100, 160, 1);
-}
-const PEOPLE = { // k picks their hair, build and the way they show each feeling; eh is how tall their eyes are, tilt lifts the outer corners, lid half-closes them
-  mira: { k: 'mira', f: true, eh: 5.6, tilt: -.3, lid: 0, skin: '#f8e0cc', skinD: '#dcae96', hair: '#1c161c', hairD: '#0a080c', hairL: '#6a6a8e', eye: '#9a6440', eyeD: '#2a140a', lash: '#120c10', coat: '#f6f2ea', coat2: '#d6ccbc', trim: '#c9a24a' },
-  juno: { k: 'juno', f: true, eh: 5.8, tilt: .4, lid: 0, skin: '#f2caa6', skinD: '#d49c7c', hair: '#ff7a5a', hairD: '#b8402e', hairL: '#ffd6b8', eye: '#ffb52e', eyeD: '#9a4a08', lash: '#3a1a14', coat: '#fff4e0', coat2: '#ffd9b0', trim: '#e8603a' },
-  theo: { k: 'theo', f: false, eh: 3.4, tilt: .7, lid: 0, skin: '#c98e68', skinD: '#9e6848', hair: '#2a2420', hairD: '#141010', hairL: '#7a6a5e', eye: '#86a874', eyeD: '#24361c', lash: '#1a120c', coat: '#1a1e26', coat2: '#2c323e', trim: '#d4af37' },
-  dax: { k: 'dax', f: false, eh: 4, tilt: .2, lid: .38, skin: '#f8e6dc', skinD: '#d8b0a2', hair: '#a8441e', hairD: '#5a1e0c', hairL: '#f09060', eye: '#7ad6cc', eyeD: '#16585a', lash: '#2a1410', coat: '#141218', coat2: '#28242e', trim: '#b8bcc8' },
-};
-function personPaint(P, ex) { // an anime bust in 80x110; each of them has their own eyes, build and way of showing a feeling
-  return g => {
-    const cx = 40, k = P.k, F = P.f, buff = k === 'theo', thin = k === 'dax';
-    g.lineCap = 'round';
-    if (k === 'juno') for (const sd of [-1, 1]) { // twin tails, tied with ribbons
-      g.fillStyle = P.hairD; g.beginPath(); g.moveTo(cx + sd * 16, 22); g.quadraticCurveTo(cx + sd * 36, 40, cx + sd * 30, 96); g.quadraticCurveTo(cx + sd * 24, 60, cx + sd * 14, 34); g.closePath(); g.fill();
-      g.fillStyle = P.hair; g.beginPath(); g.moveTo(cx + sd * 17, 23); g.quadraticCurveTo(cx + sd * 33, 42, cx + sd * 29, 90); g.quadraticCurveTo(cx + sd * 25, 58, cx + sd * 16, 32); g.closePath(); g.fill();
-      const rx = cx + sd * 20, ry = 30;
-      g.fillStyle = P.trim; g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx + sd * 6, ry - 4); g.lineTo(rx + sd * 6, ry + 4); g.closePath(); g.moveTo(rx, ry); g.lineTo(rx - sd, ry + 7); g.lineTo(rx + sd * 3, ry + 8); g.closePath(); g.fill();
-      g.beginPath(); g.arc(rx, ry, 1.6, 0, 7); g.fill();
-    }
-    g.fillStyle = P.hairD;
-    if (k === 'mira') { g.beginPath(); g.moveTo(17, 28); g.lineTo(14, 106); g.lineTo(66, 106); g.lineTo(63, 28); g.closePath(); g.fill(); } // long, straight, cut blunt
-    g.beginPath(); g.ellipse(cx, 32, buff ? 19 : 21, buff ? 19 : 21, 0, 0, 7); g.fill();
-    const nw = buff ? 19 : thin ? 9 : F ? 10 : 12; // the neck
-    g.fillStyle = P.skinD; g.fillRect(cx - nw / 2, 56, nw, 22);
-    g.strokeStyle = P.trim; g.lineWidth = .8;
-    if (buff) { // bare shoulders, arms like cables, a sleeveless vest edged in gold
-      g.fillStyle = P.skin; g.beginPath(); g.moveTo(cx - 9, 64); g.quadraticCurveTo(cx - 27, 68, cx - 35, 84); g.lineTo(cx - 38, 110); g.lineTo(cx + 38, 110); g.lineTo(cx + 35, 84); g.quadraticCurveTo(cx + 27, 68, cx + 9, 64); g.closePath(); g.fill();
-      g.strokeStyle = P.skinD; g.lineWidth = .9;
-      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 24, 74); g.quadraticCurveTo(cx + s * 38, 78, cx + s * 35, 100); g.stroke(); g.beginPath(); g.moveTo(cx + s * 29, 96); g.quadraticCurveTo(cx + s * 33, 104, cx + s * 30, 110); g.stroke(); }
-      g.fillStyle = lin(g, 0, 72, 0, 110, [[0, P.coat2], [1, P.coat]]);
-      g.beginPath(); g.moveTo(cx - 27, 110); g.quadraticCurveTo(cx - 29, 84, cx - 19, 73); g.lineTo(cx - 8, 71); g.lineTo(cx, 94); g.lineTo(cx + 8, 71); g.lineTo(cx + 19, 73); g.quadraticCurveTo(cx + 29, 84, cx + 27, 110); g.closePath(); g.fill();
-      g.strokeStyle = P.trim; g.beginPath(); g.moveTo(cx - 8, 71); g.lineTo(cx, 94); g.lineTo(cx + 8, 71); g.stroke();
-      g.strokeStyle = P.skinD; g.beginPath(); g.moveTo(cx - 5, 80); g.quadraticCurveTo(cx, 83, cx + 5, 80); g.stroke(); // where the chest shows
-    } else if (thin) { // a narrow black hoodie, silver zip and drawstrings
-      g.fillStyle = lin(g, 0, 74, 0, 110, [[0, P.coat2], [1, P.coat]]);
-      g.beginPath(); g.moveTo(9, 110); g.quadraticCurveTo(13, 86, 28, 78); g.lineTo(cx, 90); g.lineTo(52, 78); g.quadraticCurveTo(67, 86, 71, 110); g.closePath(); g.fill();
-      g.fillStyle = P.coat2; g.beginPath(); g.ellipse(cx, 76, 15, 4, 0, 0, 7); g.fill(); // the hood, bunched
-      g.beginPath(); g.moveTo(cx, 90); g.lineTo(cx, 110); g.moveTo(cx - 4, 79); g.lineTo(cx - 5, 94); g.moveTo(cx + 4, 79); g.lineTo(cx + 5, 92); g.stroke();
-      g.fillStyle = '#0c0a10'; g.fillRect(cx - 5, 64, 10, 2.4); g.beginPath(); g.arc(cx, 67.2, 1.3, 0, 7); g.stroke(); // a choker with a silver ring
-    } else if (k === 'mira') { // a white coat with a mandarin collar, the placket sweeping across, gold knot buttons
-      g.fillStyle = lin(g, 0, 74, 80, 110, [[0, P.coat2], [.5, P.coat], [1, P.coat]]);
-      g.beginPath(); g.moveTo(3, 110); g.quadraticCurveTo(7, 84, 26, 77); g.lineTo(cx, 82); g.lineTo(54, 77); g.quadraticCurveTo(73, 84, 77, 110); g.closePath(); g.fill();
-      g.fillStyle = P.coat; g.fillRect(cx - 6, 64, 12, 6); g.strokeRect(cx - 6, 64, 12, 6);
-      g.beginPath(); g.moveTo(cx - 1, 70); g.quadraticCurveTo(cx + 14, 74, cx + 14, 86); g.lineTo(cx + 14, 110); g.stroke();
-      g.fillStyle = P.trim; for (const [x, y] of [[cx + 6, 73], [cx + 12, 79], [cx + 14, 88], [cx + 14, 97]]) { g.fillRect(x - 2.5, y - .4, 5, .9); g.beginPath(); g.arc(x, y, .9, 0, 7); g.fill(); }
-    } else { // Juno: an open cream coat, a pale blouse, a ribbon, gold buttons
-      g.fillStyle = lin(g, 0, 74, 80, 110, [[0, P.coat2], [.5, P.coat], [1, P.coat]]);
-      g.beginPath(); g.moveTo(3, 110); g.quadraticCurveTo(7, 84, 26, 77); g.lineTo(cx, 90); g.lineTo(54, 77); g.quadraticCurveTo(73, 84, 77, 110); g.closePath(); g.fill();
-      g.fillStyle = '#fff6ee'; g.beginPath(); g.moveTo(30, 76); g.lineTo(cx, 96); g.lineTo(50, 76); g.closePath(); g.fill();
-      g.fillStyle = P.trim; g.beginPath(); g.moveTo(35, 78); g.lineTo(cx, 84); g.lineTo(45, 78); g.lineTo(cx, 81); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(26, 77); g.lineTo(cx, 98); g.lineTo(54, 77); g.stroke();
-      for (const y of [100, 107]) { g.beginPath(); g.arc(34, y, 1, 0, 7); g.arc(46, y, 1, 0, 7); g.fill(); }
-    }
-    const jw = buff ? 1.1 : F ? .95 : 1, fx = x => cx + (x - cx) * jw; // a broader jaw on Theo, finer on the girls
-    const face = () => { g.beginPath(); g.moveTo(fx(23), 34); g.bezierCurveTo(fx(23), 50, fx(30), 60, cx, buff ? 66 : 65); g.bezierCurveTo(fx(50), 60, fx(57), 50, fx(57), 34); g.bezierCurveTo(fx(57), 16, fx(23), 16, fx(23), 34); };
-    g.fillStyle = P.skin; face(); g.fill();
-    g.beginPath(); g.ellipse(fx(23), 44, 2.2, 3.5, 0, 0, 7); g.ellipse(fx(57), 44, 2.2, 3.5, 0, 0, 7); g.fill(); // ears
-    g.save(); face(); g.clip();
-    g.fillStyle = P.skinD; g.globalAlpha = .5; g.fillRect(18, 18, 44, buff ? 8 : 13); g.globalAlpha = .32; g.beginPath(); g.moveTo(52, 30); g.quadraticCurveTo(56, 50, cx, 66); g.lineTo(62, 66); g.lineTo(62, 30); g.fill(); g.restore();
-    g.fillStyle = P.skinD; g.globalAlpha = .6; g.beginPath(); g.ellipse(cx, 66, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
-    const closedHappy = k === 'juno' && ex === 'smile', closedCalm = k === 'theo' && ex === 'sad';
-    const open = ex === 'surprised' ? 1.18 : ex === 'smile' ? .86 : ex === 'sad' ? .9 : 1, eh = P.eh * open, ew = 4.7;
-    const lid = ex === 'surprised' ? 0 : P.lid, tiny = ex === 'surprised' && (k === 'mira' || k === 'dax');
-    const look = k === 'mira' && ex === 'smile' ? [-1.6, .8] : [0, 0]; // Mira can't hold your gaze when she smiles
-    for (const s of [-1, 1]) {
-      const x = cx + s * 7.3, y = 44;
-      g.strokeStyle = P.lash; g.lineWidth = F ? 1.6 : 1.3;
-      if (closedHappy) { g.beginPath(); g.moveTo(x - ew, y + 1); g.quadraticCurveTo(x, y - eh * .9, x + ew, y + 1); g.stroke(); }
-      else if (closedCalm) { g.beginPath(); g.moveTo(x - ew, y - .5); g.quadraticCurveTo(x, y + 2, x + ew, y - .5); g.stroke(); }
-      else {
-        g.fillStyle = '#fbf8f2'; g.beginPath(); g.ellipse(x, y, ew, eh * .9, 0, 0, 7); g.fill();
-        g.save(); g.beginPath(); g.ellipse(x, y, ew, eh * .9, 0, 0, 7); g.clip();
-        const ix = x - s * .3 + look[0], iy = y + .4 + look[1];
-        g.fillStyle = lin(g, 0, y - eh, 0, y + eh, [[0, P.eyeD], [.55, P.eye], [1, '#ffffff']]); g.beginPath(); g.ellipse(ix, iy, tiny ? 2.3 : 3.3, eh * .95, 0, 0, 7); g.fill();
-        g.fillStyle = '#120c14'; g.beginPath(); g.ellipse(ix, iy - .2, tiny ? .7 : 1.4, tiny ? 1 : eh * .5, 0, 0, 7); g.fill();
-        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x - ew, y - eh, ew * 2, eh * .45);
-        if (lid) { g.fillStyle = P.skin; g.fillRect(x - ew, y - eh, ew * 2, eh * 2 * lid); } // heavy lids
-        g.restore();
-        if (k === 'juno' && ex === 'surprised') { g.fillStyle = '#ffffff'; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i & 1 ? .6 : 2.4, a = i * Math.PI / 4; g.lineTo(x + s * .8 + Math.cos(a) * r, y - 1 + Math.sin(a) * r); } g.fill(); } // star-struck
-        else if (!(k === 'dax' && ex === 'sad')) { g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x + s * 1.2 + look[0], y - eh * .38 + lid * eh, 1.1, 1.4, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x - s * 1.2 + look[0], y + eh * .35, .6, 0, 7); g.fill(); }
-        const ly = y - eh * .55 + lid * eh * 1.6; // the upper lash, outer corner lifted by the tilt
-        g.strokeStyle = P.lash; g.beginPath(); g.moveTo(x - s * (ew - .6), ly); g.quadraticCurveTo(x, ly - eh * .55 * (1 - lid), x + s * (ew + .9), ly - eh * .15 - P.tilt * 1.4); g.stroke();
-        if (F) { g.lineWidth = .9; g.beginPath(); g.moveTo(x + s * (ew + .9), ly - eh * .15 - P.tilt * 1.4); g.lineTo(x + s * (ew + 2.4), ly - eh * .5 - P.tilt * 1.6); g.stroke(); }
-        g.lineWidth = .5; g.beginPath(); g.moveTo(x - s * 1.5, y + eh * .85); g.lineTo(x + s * (ew - .5), y + eh * .7); g.stroke();
-      }
-      const knit = k === 'theo' && ex !== 'sad' && ex !== 'smile' ? 1.4 : 0, up = ex === 'sad' ? 1.6 : ex === 'surprised' ? -1.6 : 0; // brows: Theo frowns by default
-      const raise = k === 'theo' && ex === 'surprised' && s > 0 ? -1.2 : 0; // one brow, for Theo
-      g.strokeStyle = P.hairD; g.lineWidth = buff ? 1.8 : F ? .8 : 1.1;
-      g.beginPath(); g.moveTo(x - s * 3.5, y - 8.5 - up + knit + raise); g.quadraticCurveTo(x, y - 10.4 + (ex === 'surprised' ? -1.4 : 0) + raise, x + s * 4.5, y - 8.8 + (ex === 'sad' ? .8 : 0) + raise); g.stroke();
-    }
-    if (k === 'dax' && ex === 'sad') { g.save(); face(); g.clip(); g.fillStyle = lin(g, 0, 30, 0, 52, [[0, 'rgba(16,8,24,.75)'], [1, 'rgba(16,8,24,0)']]); g.fillRect(18, 30, 44, 22); g.restore(); } // the shadow over his eyes
-    if (k === 'theo') { g.strokeStyle = '#e0a888'; g.lineWidth = .8; g.beginPath(); g.moveTo(cx - 12, 33); g.lineTo(cx - 6, 50); g.stroke(); } // an old scar through the brow
-    if (k === 'dax') { g.fillStyle = 'rgba(190,110,80,.55)'; for (const [x, y] of [[33, 50], [35, 51.5], [37, 50], [43, 50], [45, 51.5], [47, 50], [36, 53], [44, 53]]) g.fillRect(x, y, .8, .8); } // freckles
-    g.strokeStyle = P.skinD; g.lineWidth = .7; g.beginPath(); g.moveTo(cx + .8, 49.5); g.lineTo(cx + 1.4, 52.5); g.lineTo(cx + .2, 53); g.stroke(); // nose
-    const mouth = { // every face its own way of saying it
-      mira: { n: 'tiny', smile: 'shy', surprised: 'wavy', sad: 'frown' }, juno: { n: 'open', smile: 'grin', surprised: 'O', sad: 'wobble' },
-      theo: { n: 'firm', smile: 'half', surprised: 'o', sad: 'firm' }, dax: { n: 'flat', smile: 'smirk', surprised: 'o', sad: 'frown' } }[k][ex];
-    g.strokeStyle = '#a0545a'; g.fillStyle = '#7a2a34'; g.lineWidth = .8; g.beginPath();
-    if (mouth === 'tiny') { g.moveTo(cx - 1.6, 57.6); g.quadraticCurveTo(cx, 58.4, cx + 1.6, 57.6); g.stroke(); }
-    else if (mouth === 'shy') { g.moveTo(cx - 2, 57.4); g.quadraticCurveTo(cx - .5, 58.8, cx + 1.6, 57.8); g.stroke(); }
-    else if (mouth === 'wavy') { g.moveTo(cx - 2.6, 58); for (let i = 1; i <= 4; i++) g.lineTo(cx - 2.6 + i * 1.3, 58 + (i & 1 ? -.7 : .4)); g.stroke(); }
-    else if (mouth === 'frown') { g.moveTo(cx - 2, 58.6); g.quadraticCurveTo(cx, 57.2, cx + 2, 58.6); g.stroke(); }
-    else if (mouth === 'open') { g.moveTo(cx - 2.6, 57); g.quadraticCurveTo(cx, 60, cx + 2.6, 57); g.closePath(); g.fill(); }
-    else if (mouth === 'grin') { g.moveTo(cx - 4, 56.4); g.quadraticCurveTo(cx, 62, cx + 4, 56.4); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(cx - 3, 56.5, 6, 1); }
-    else if (mouth === 'O') { g.ellipse(cx, 58.2, 2, 2.6, 0, 0, 7); g.fill(); }
-    else if (mouth === 'o') { g.ellipse(cx, 58, 1.2, 1.5, 0, 0, 7); g.fill(); }
-    else if (mouth === 'wobble') { g.moveTo(cx - 2.6, 58.6); g.quadraticCurveTo(cx - 1.3, 57.2, cx, 58.3); g.quadraticCurveTo(cx + 1.3, 57.2, cx + 2.6, 58.6); g.stroke(); }
-    else if (mouth === 'firm') { g.moveTo(cx - 3, 58); g.lineTo(cx + 3, 58); g.stroke(); }
-    else if (mouth === 'half') { g.moveTo(cx - 3, 58); g.lineTo(cx + 1, 58); g.quadraticCurveTo(cx + 2.5, 58, cx + 3.4, 56.6); g.stroke(); }
-    else if (mouth === 'smirk') { g.moveTo(cx - 2.4, 58); g.quadraticCurveTo(cx + 1, 58.8, cx + 3, 56.4); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx + 1, 58.3); g.lineTo(cx + 2, 58.1); g.lineTo(cx + 1.5, 59.4); g.fill(); } // a little fang
-    else { g.moveTo(cx - 2, 57.8); g.lineTo(cx + 2, 57.6); g.stroke(); }
-    const blush = k === 'mira' || ex === 'smile' && k === 'juno' || ex === 'surprised' && k === 'dax';
-    if (blush) {
-      g.fillStyle = 'rgba(240,110,120,.3)'; g.beginPath(); g.ellipse(cx - 9, 51, 3.2, 1.4, 0, 0, 7); g.ellipse(cx + 9, 51, 3.2, 1.4, 0, 0, 7); g.fill();
-      if (ex === 'smile' || k === 'dax') { g.strokeStyle = 'rgba(220,80,100,.6)'; g.lineWidth = .4; for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(cx + s * 9 + i * 1.6 - .6, 52); g.lineTo(cx + s * 9 + i * 1.6 + .6, 50); g.stroke(); } } // blushing hard
-    }
-    if (k === 'mira' && ex === 'surprised') { g.fillStyle = '#a8d8f0'; g.beginPath(); g.moveTo(58, 30); g.quadraticCurveTo(61, 36, 58, 37); g.quadraticCurveTo(55, 36, 58, 30); g.fill(); } // a sweat drop
-    if (ex === 'sad' && (k === 'mira' || k === 'juno')) { g.fillStyle = 'rgba(150,200,240,.85)'; for (const s of k === 'mira' ? [-1, 1] : [1]) { g.beginPath(); g.ellipse(cx + s * 9, 52, .8, 3, 0, 0, 7); g.fill(); } } // tears
-    const locks = { mira: null, juno: [[26, 24, 35], [31, 30, 38], [36, 36, 35], [44, 44, 35], [49, 50, 38], [54, 56, 35]],
-                    theo: [[27, 26, 27], [32, 31, 28], [37, 37, 27], [43, 43, 27], [48, 49, 28], [53, 54, 27]], // a short crop
-                    dax: [[25, 21, 37], [29, 26, 41], [34, 33, 39], [40, 45, 47], [46, 52, 55], [51, 57, 57], [55, 60, 50]] }[k]; // falling over one eye
-    g.fillStyle = P.hair; g.beginPath(); g.ellipse(cx, buff ? 24 : 26, buff ? 18 : 20, buff ? 8 : 11, 0, Math.PI, 0); g.fill();
-    if (k === 'mira') { // blunt bangs straight across, long side locks
-      g.beginPath(); g.moveTo(21, 20); g.lineTo(21, 37); for (let x = 21; x <= 59; x += 3) g.lineTo(x + 1.5, 38 + (x % 2)); g.lineTo(59, 37); g.lineTo(59, 20); g.closePath(); g.fill();
-      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 19, 26); g.lineTo(cx + s * 20, 76); g.lineTo(cx + s * 15, 76); g.lineTo(cx + s * 15, 36); g.closePath(); g.fill(); }
-      g.strokeStyle = P.hairD; g.lineWidth = .4; for (let x = 25; x < 57; x += 4) { g.beginPath(); g.moveTo(x, 22); g.lineTo(x + .5, 36); g.stroke(); }
-    } else for (const [bx, tx, ty] of locks) {
-      const top = x => 32 - Math.sqrt(Math.max(0, 361 - (x - cx) ** 2)) + 1;
-      g.fillStyle = P.hair; g.beginPath(); g.moveTo(bx - 5.5, top(bx - 5.5)); g.quadraticCurveTo(bx - 2, ty - 6, tx, ty); g.quadraticCurveTo(bx + 2, ty - 8, bx + 5.5, top(bx + 5.5)); g.closePath(); g.fill();
-      g.strokeStyle = P.hairD; g.lineWidth = .5; g.beginPath(); g.moveTo(bx, 20); g.quadraticCurveTo(bx, ty - 6, tx, ty - 1); g.stroke();
-    }
-    if (buff) { g.fillStyle = P.hairD; g.globalAlpha = .7; g.fillRect(fx(23) - 1, 26, 3, 12); g.fillRect(fx(57) - 2, 26, 3, 12); g.globalAlpha = 1; } // faded sides
-    g.strokeStyle = P.hairL; g.lineWidth = 1.3; g.globalAlpha = .8; g.beginPath(); g.arc(cx, 31, buff ? 13 : 15, 3.75, 5.6); g.stroke(); g.globalAlpha = 1; // the shine
-    g.lineWidth = .6; for (let i = -3; i <= 3; i++) { const a = 4.7 + i * .26; g.beginPath(); g.moveTo(cx + Math.cos(a) * 13.5, 31 + Math.sin(a) * 13.5); g.lineTo(cx + Math.cos(a) * 17, 31 + Math.sin(a) * 17); g.stroke(); }
-    if (k === 'mira') { g.fillStyle = '#3aa070'; g.beginPath(); g.ellipse(57, 23, 2.4, 3.4, .5, 0, 7); g.fill(); g.fillStyle = '#9ae0b8'; g.fillRect(56, 21.5, 1, 1); g.strokeStyle = P.trim; g.lineWidth = .6; g.beginPath(); g.moveTo(55, 27); g.lineTo(61, 17); g.stroke(); } // a jade hairpin
-    if (thin) { g.fillStyle = P.trim; g.beginPath(); g.arc(fx(23), 47, .8, 0, 7); g.arc(fx(23) - .4, 50, .8, 0, 7); g.fill(); } // piercings
+  const stroke = (g, w, c, f) => { g.beginPath(); f(); g.lineWidth = w; g.strokeStyle = c; g.lineCap = 'round'; g.stroke(); };
+  const limb = (g, x1, y1, x2, y2, r1, r2) => () => { // a tapered arm with round ends
+    const a = Math.atan2(y2 - y1, x2 - x1), q = Math.PI / 2;
+    g.moveTo(x1 + Math.cos(a - q) * r1, y1 + Math.sin(a - q) * r1); g.lineTo(x2 + Math.cos(a - q) * r2, y2 + Math.sin(a - q) * r2);
+    g.arc(x2, y2, r2, a - q, a + q); g.lineTo(x1 + Math.cos(a + q) * r1, y1 + Math.sin(a + q) * r1); g.arc(x1, y1, r1, a + q, a + 3 * q);
   };
+  function eye(g, x, y, s, E) { // s: -1 the eye on the left of the picture, 1 the right
+    const { w, h } = E, top = y - h * 1.25 + (E.lid || 0) * h * 1.7, out = y - (E.tilt || 0);
+    if (E.closed) { stroke(g, 3, E.lash, () => { if (E.closed === 'calm') { g.moveTo(x - w, y - 1); g.quadraticCurveTo(x, y + h * .7, x + w, y - 1); } else { g.moveTo(x - w, y + 3); g.quadraticCurveTo(x, y - h * 1.2, x + w, y + 3); } }); return; }
+    const sh = () => { g.moveTo(x - s * w, y + 2); g.quadraticCurveTo(x - s * w * .1, top, x + s * w, out); g.quadraticCurveTo(x + s * w * .3, y + h * 1.05, x - s * w, y + 2); };
+    g.beginPath(); sh(); g.fillStyle = '#fffaf2'; g.fill();
+    g.save(); g.beginPath(); sh(); g.clip();
+    const ix = x + (E.look ? E.look[0] : 0), iy = y + (E.look ? E.look[1] : 0), rx = w * (E.small ? .3 : .58), ry = h * (E.small ? .45 : .98);
+    g.fillStyle = E.irisD; g.beginPath(); g.ellipse(ix, iy, rx, ry, 0, 0, 7); g.fill();
+    g.fillStyle = E.iris; g.beginPath(); g.ellipse(ix, iy + ry * .35, rx * .78, ry * .55, 0, 0, 7); g.fill();
+    g.fillStyle = '#140a10'; g.beginPath(); g.ellipse(ix, iy, rx * .4, ry * .5, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x - w - 2, top - 2, 2 * w + 4, h * .9);
+    g.fillStyle = '#ffffff';
+    if (E.star) { const cx = ix - s * rx * .1, cy = iy - ry * .2, r = rx * .9; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i & 1 ? r * .25 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); }
+    else if (!E.dull) { g.beginPath(); g.arc(ix - s * rx * .35, iy - ry * .4, Math.max(1.6, rx * .32), 0, 7); g.fill(); g.beginPath(); g.arc(ix + s * rx * .3, iy + ry * .45, 1.1, 0, 7); g.fill(); }
+    g.restore();
+    stroke(g, E.lw || 3, E.lash, () => { g.moveTo(x - s * w, y + 1); g.quadraticCurveTo(x - s * w * .1, top - 1, x + s * (w + 1.5), out - 1); if (E.flick) g.lineTo(x + s * (w + 5), out - 5); });
+    stroke(g, 1, E.lash, () => { g.moveTo(x - s * w * .2, y + h * .9); g.lineTo(x + s * w * .8, y + h * .5); });
+  }
+  const brow = (g, x, y, s, len, inner, w, c) => stroke(g, w, c, () => { g.moveTo(x - s * len * .5, y + inner); g.quadraticCurveTo(x, y - 3, x + s * len * .6, y + 1); }); // inner > 0 frowns, < 0 worries
+  const faceShape = (g, jw, chin) => () => { g.moveTo(HX - 34 * jw, HY - 8); g.bezierCurveTo(HX - 34 * jw, HY + 22, HX - 16 * jw, HY + 44 - chin, HX, HY + 48 - chin); g.bezierCurveTo(HX + 16 * jw, HY + 44 - chin, HX + 34 * jw, HY + 22, HX + 34 * jw, HY - 8); g.bezierCurveTo(HX + 34 * jw, HY - 52, HX - 34 * jw, HY - 52, HX - 34 * jw, HY - 8); };
+  const tilt = (g, a, f) => { g.save(); g.translate(HX, HY + 40); g.rotate(a); g.translate(-HX, -HY - 40); f(); g.restore(); };
+  const torso = (g, sw, top = 146) => () => { g.moveTo(HX - sw, H + 4); g.lineTo(HX - sw + 6, top + 30); g.quadraticCurveTo(HX - sw + 4, top + 4, HX - sw + 30, top); g.lineTo(HX + sw - 30, top); g.quadraticCurveTo(HX + sw - 4, top + 4, HX + sw - 6, top + 30); g.lineTo(HX + sw, H + 4); g.closePath(); };
+  const blush = (g, x, y, a, hatch) => { g.fillStyle = `rgba(240,110,125,${a})`; g.beginPath(); g.ellipse(HX - x, y, 8, 3.5, 0, 0, 7); g.ellipse(HX + x, y, 8, 3.5, 0, 0, 7); g.fill(); if (hatch) stroke(g, 1.1, 'rgba(210,70,90,.8)', () => { for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) { g.moveTo(HX + s * x + i * 4 - 1.5, y + 3); g.lineTo(HX + s * x + i * 4 + 1.5, y - 3); } }); };
+  const tears = (g, xs, y0, len) => stroke(g, 2.2, 'rgba(140,200,245,.95)', () => { for (const x of xs) { g.moveTo(x, y0); g.quadraticCurveTo(x - 1, y0 + len * .6, x + 1, y0 + len); } });
+  const sweat = (g, x, y) => part(g, () => { g.moveTo(x, y); g.quadraticCurveTo(x + 6, y + 10, x, y + 12); g.quadraticCurveTo(x - 6, y + 10, x, y); }, '#bfe6fa', null, true);
+  const oMouth = (g, x, y, rx, ry) => part(g, () => g.ellipse(x, y, rx, ry, 0, 0, 7), '#7a2230', null, true);
+
+  const CAST = {
+    mira(g, ex) { // shy: hugs a book to her chest, head ducked, eyes glancing up at you
+      const skin = '#f8e2d0', skinD = '#e2b49e', hair = '#221c28', hairD = '#120e16', coat = '#f4efe6', coatD = '#cdbfae';
+      tilt(g, -.07, () => part(g, () => { g.moveTo(HX - 44, HY - 6); g.lineTo(HX - 50, 262); g.lineTo(HX + 50, 262); g.lineTo(HX + 44, HY - 6); g.quadraticCurveTo(HX + 44, HY - 60, HX, HY - 60); g.quadraticCurveTo(HX - 44, HY - 60, HX - 44, HY - 6); }, hairD));
+      part(g, () => g.rect(HX - 11, HY + 28, 22, 34), skinD);
+      part(g, torso(g, 64), coat, coatD);
+      part(g, () => g.rect(HX - 15, 132, 30, 15), coat, coatD); // mandarin collar, gold-trimmed
+      stroke(g, 2, '#c9a24a', () => { g.moveTo(HX - 15, 133); g.lineTo(HX + 15, 133); });
+      part(g, limb(g, 70, 168, 64, 252, 13, 11), coat, coatD); part(g, limb(g, 170, 168, 178, 250, 13, 11), coat, coatD);
+      g.save(); g.translate(122, 236); g.rotate(-.12); part(g, () => g.rect(-40, -52, 80, 104), '#7a1c26', '#4a0e16'); // the book
+      stroke(g, 2, '#d4af37', () => { g.moveTo(-26, -30); g.lineTo(26, -30); g.moveTo(-18, -22); g.lineTo(18, -22); }); g.restore();
+      part(g, limb(g, 64, 252, 140, 212, 11, 8), coat, coatD); part(g, limb(g, 178, 250, 104, 240, 11, 8), coat, coatD);
+      part(g, () => g.ellipse(146, 210, 8, 7, 0, 0, 7), skin, skinD); part(g, () => g.ellipse(99, 241, 8, 7, 0, 0, 7), skin, skinD);
+      for (const y of [168, 186]) { g.fillStyle = '#c9a24a'; g.fillRect(HX + 4, y, 9, 3); }
+      tilt(g, -.07, () => {
+        part(g, faceShape(g, .94, 2), skin, skinD);
+        blush(g, 20, HY + 20, ex === 'smile' ? .6 : .4, ex === 'smile');
+        const E = { w: 10, h: 9, iris: '#b07a4a', irisD: '#3a1c10', lash: '#140c14', look: [0, -3], flick: true, lw: 3.2,
+          ...{ smile: { look: [-4, 0], lid: .3 }, sad: { look: [0, 1], lid: .35 }, surprised: { small: true, look: [0, 0], h: 10 } }[ex] };
+        for (const s of [-1, 1]) eye(g, HX + s * 15, HY + 6, s, E);
+        if (ex === 'n') stroke(g, 1.6, '#b05860', () => { g.moveTo(HX - 4, HY + 30); g.quadraticCurveTo(HX, HY + 32, HX + 4, HY + 30); });
+        if (ex === 'smile') stroke(g, 1.8, '#b05860', () => { g.moveTo(HX - 6, HY + 29); g.quadraticCurveTo(HX - 1, HY + 34, HX + 5, HY + 30); });
+        if (ex === 'sad') { stroke(g, 1.8, '#b05860', () => { g.moveTo(HX - 5, HY + 32); g.quadraticCurveTo(HX, HY + 28, HX + 5, HY + 32); }); tears(g, [HX - 15, HX + 15], HY + 14, 18); }
+        if (ex === 'surprised') { oMouth(g, HX, HY + 31, 3, 3.6); sweat(g, HX + 30, HY - 4); }
+        part(g, () => { g.moveTo(HX - 38, HY - 4); g.lineTo(HX - 38, HY - 30); g.quadraticCurveTo(HX - 38, HY - 56, HX, HY - 56); g.quadraticCurveTo(HX + 38, HY - 56, HX + 38, HY - 30); g.lineTo(HX + 38, HY - 4); for (let x = HX + 38; x >= HX - 38; x -= 8) g.lineTo(x, HY - 4 + ((x / 8) & 1) * 3); g.closePath(); }, hair, hairD); // blunt bangs
+        for (const s of [-1, 1]) part(g, () => { g.moveTo(HX + s * 32, HY - 20); g.lineTo(HX + s * 44, HY - 14); g.lineTo(HX + s * 48, 196); g.lineTo(HX + s * 34, 200); g.closePath(); }, hair, hairD);
+        stroke(g, 3, '#5a5c80', () => g.arc(HX, HY - 18, 30, 3.8, 4.5));
+        part(g, () => g.ellipse(HX + 34, HY - 38, 5, 7, .5, 0, 7), '#3aa070', '#1e6a46'); stroke(g, 1.8, '#d4af37', () => { g.moveTo(HX + 30, HY - 30); g.lineTo(HX + 44, HY - 50); }); // jade hairpin
+        for (const s of [-1, 1]) brow(g, HX + s * 15, HY - 8 + (ex === 'surprised' ? -3 : 0), s, 13, { n: 1, smile: 0, sad: -4, surprised: -1 }[ex], 1.8, '#3a3040'); // drawn over the bangs, so her worry shows
+      });
+    },
+    juno(g, ex) { // loud: fist up by her face, other hand on her hip
+      const skin = '#f4cba8', skinD = '#d69a78', hair = '#ff7a52', hairD = '#c0452e', coat = '#fff2de', coatD = '#e8c9a0';
+      tilt(g, .12, () => { for (const s of [-1, 1]) part(g, () => { g.moveTo(HX + s * 30, HY - 30); g.quadraticCurveTo(HX + s * 92, HY + 10, HX + s * 76, 272); g.quadraticCurveTo(HX + s * 60, HY + 60, HX + s * 24, HY - 16); g.closePath(); }, hair, hairD); });
+      part(g, () => g.rect(HX - 10, HY + 28, 20, 34), skinD);
+      part(g, limb(g, 176, 164, 214, 232, 13, 11), coat, coatD); part(g, limb(g, 214, 232, 176, 284, 11, 9), coat, coatD); // hand on hip
+      part(g, torso(g, 64), coat, coatD);
+      part(g, () => { g.moveTo(HX - 30, 146); g.lineTo(HX, 232); g.lineTo(HX + 30, 146); g.closePath(); }, '#ffffff', '#e8e0e8');
+      part(g, () => { g.moveTo(HX - 16, 152); g.lineTo(HX, 162); g.lineTo(HX + 16, 152); g.lineTo(HX + 6, 176); g.lineTo(HX, 166); g.lineTo(HX - 6, 176); g.closePath(); }, '#ef5a32', '#b03a1e');
+      for (const y of [250, 276]) for (const x of [HX - 22, HX + 22]) { g.fillStyle = '#ef5a32'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+      part(g, () => g.ellipse(176, 286, 10, 8, 0, 0, 7), skin, skinD);
+      part(g, limb(g, 66, 166, 34, 222, 13, 11), coat, coatD); part(g, limb(g, 34, 222, 52, 126, 11, 10), coat, coatD); // fist pump
+      part(g, () => g.roundRect(38, 96, 30, 30, 8), skin, skinD);
+      stroke(g, 1.2, '#8a4a3a', () => { for (const x of [46, 53, 60]) { g.moveTo(x, 98); g.lineTo(x, 106); } });
+      tilt(g, .12, () => {
+        part(g, faceShape(g, .96, 0), skin, skinD);
+        blush(g, 21, HY + 20, ex === 'sad' ? .25 : .5, ex === 'smile');
+        const E = { w: 11, h: 10, iris: '#ffc23a', irisD: '#a04a08', lash: '#3a1a14', tilt: 2, flick: true, lw: 3,
+          ...{ smile: { closed: 'happy' }, sad: { lid: .2, look: [0, 2] }, surprised: { star: true, h: 11 } }[ex] };
+        for (const s of [-1, 1]) eye(g, HX + s * 15, HY + 4, s, E);
+        if (ex === 'n') { part(g, () => { g.moveTo(HX - 8, HY + 27); g.quadraticCurveTo(HX, HY + 38, HX + 8, HY + 27); g.closePath(); }, '#7a2230', null, true); g.fillStyle = '#fff'; g.fillRect(HX - 6, HY + 27.5, 12, 2.5); }
+        if (ex === 'smile') { part(g, () => { g.moveTo(HX - 11, HY + 26); g.quadraticCurveTo(HX, HY + 44, HX + 11, HY + 26); g.closePath(); }, '#7a2230', null, true); g.fillStyle = '#fff'; g.fillRect(HX - 8, HY + 26.5, 16, 3); }
+        if (ex === 'sad') { stroke(g, 2, '#8a3040', () => { g.moveTo(HX - 7, HY + 32); g.quadraticCurveTo(HX - 3.5, HY + 28, HX, HY + 31); g.quadraticCurveTo(HX + 3.5, HY + 28, HX + 7, HY + 32); }); tears(g, [HX + 18], HY + 13, 20); }
+        if (ex === 'surprised') oMouth(g, HX, HY + 32, 5, 7);
+        part(g, () => { g.ellipse(HX, HY - 26, 38, 26, 0, Math.PI, 0); for (const [x, y] of [[30, -2], [18, 4], [6, -4], [-8, 2], [-20, -4], [-34, 0]]) g.lineTo(HX + x, HY + y); g.closePath(); }, hair, hairD);
+        for (const s of [-1, 1]) part(g, () => { const x = HX + s * 36, y = HY - 34; g.moveTo(x, y); g.lineTo(x + s * 14, y - 9); g.lineTo(x + s * 14, y + 9); g.closePath(); g.moveTo(x, y); g.lineTo(x - s * 2, y + 14); g.lineTo(x + s * 7, y + 14); g.closePath(); }, '#ef5a32', '#b03a1e'); // ribbons
+        stroke(g, 3, '#ffd0b0', () => g.arc(HX, HY - 22, 30, 3.8, 4.6));
+        for (const s of [-1, 1]) brow(g, HX + s * 15, HY - 11 + (ex === 'surprised' ? -3 : 0), s, 14, { n: -1, smile: -2, sad: -5, surprised: -1 }[ex], 2, hairD);
+      });
+    },
+    theo(g, ex) { // intimidating: arms crossed, chin up, looking down at you
+      const skin = '#c88d66', skinD = '#93603e', hair = '#2a2420', hairD = '#120e0c';
+      part(g, () => g.rect(HX - 16, HY + 26, 32, 38), skinD);
+      part(g, () => { g.moveTo(HX - 24, 136); g.quadraticCurveTo(HX - 62, 140, HX - 80, 168); g.quadraticCurveTo(HX - 90, 186, HX - 84, 210); g.lineTo(HX - 72, H + 4); g.lineTo(HX + 72, H + 4); g.lineTo(HX + 84, 210); g.quadraticCurveTo(HX + 90, 186, HX + 80, 168); g.quadraticCurveTo(HX + 62, 140, HX + 24, 136); g.closePath(); }, skin, skinD); // traps into round shoulders
+      part(g, () => { g.moveTo(HX - 62, H + 4); g.quadraticCurveTo(HX - 66, 180, HX - 44, 150); g.lineTo(HX - 18, 146); g.lineTo(HX, 200); g.lineTo(HX + 18, 146); g.lineTo(HX + 44, 150); g.quadraticCurveTo(HX + 66, 180, HX + 62, H + 4); g.closePath(); }, '#1e2430', '#10141c'); // the vest
+      stroke(g, 2.4, '#d4af37', () => { g.moveTo(HX - 18, 147); g.lineTo(HX, 200); g.lineTo(HX + 18, 147); });
+      part(g, limb(g, 44, 184, 44, 256, 20, 17), skin, skinD); part(g, limb(g, 196, 184, 196, 256, 20, 17), skin, skinD);
+      stroke(g, 1.4, '#7a4a2e', () => { g.moveTo(34, 200); g.quadraticCurveTo(52, 216, 38, 240); g.moveTo(206, 200); g.quadraticCurveTo(188, 216, 202, 240); });
+      part(g, limb(g, 196, 256, 70, 232, 17, 14), skin, skinD); part(g, () => g.ellipse(64, 230, 12, 10, 0, 0, 7), skin, skinD);
+      part(g, limb(g, 44, 258, 172, 240, 18, 14), skin, skinD); part(g, () => g.ellipse(176, 236, 12, 11, -.3, 0, 7), skin, skinD);
+      stroke(g, 1.2, '#7a4a2e', () => { for (const x of [170, 176, 182]) { g.moveTo(x, 228); g.lineTo(x + 2, 236); } });
+      tilt(g, -.04, () => {
+        part(g, faceShape(g, 1.08, -4), skin, skinD);
+        const E = { w: 10, h: 5.5, iris: '#86a874', irisD: '#24361c', lash: '#1a120c', tilt: 3, lid: .25, lw: 2.6,
+          ...{ smile: { lid: .12 }, sad: { closed: 'calm' }, surprised: { lid: 0, h: 7, small: true } }[ex] };
+        for (const s of [-1, 1]) eye(g, HX + s * 16, HY + 6, s, E);
+        stroke(g, 2, '#e8b090', () => { g.moveTo(HX - 26, HY - 18); g.lineTo(HX - 12, HY + 16); }); // the scar through his brow
+        if (ex === 'n' || ex === 'sad') stroke(g, 2, '#6a3a2a', () => { g.moveTo(HX - 8, HY + 33); g.lineTo(HX + 9, HY + (ex === 'sad' ? 34 : 32)); });
+        if (ex === 'smile') stroke(g, 2, '#6a3a2a', () => { g.moveTo(HX - 8, HY + 33); g.lineTo(HX + 3, HY + 33); g.quadraticCurveTo(HX + 8, HY + 33, HX + 11, HY + 28); });
+        if (ex === 'surprised') oMouth(g, HX, HY + 33, 2.6, 3.2);
+        stroke(g, 1.4, skinD, () => { g.moveTo(HX + 2, HY + 14); g.lineTo(HX + 4, HY + 22); g.lineTo(HX - 1, HY + 23); });
+        part(g, () => { g.moveTo(HX - 38, HY - 10); g.quadraticCurveTo(HX - 40, HY - 52, HX, HY - 54); g.quadraticCurveTo(HX + 40, HY - 52, HX + 38, HY - 10); for (const [x, y] of [[30, -22], [20, -16], [10, -24], [0, -18], [-10, -24], [-22, -16], [-32, -22]]) g.lineTo(HX + x, HY + y); g.closePath(); }, hair, hairD);
+        stroke(g, 2.4, '#6a5a50', () => g.arc(HX, HY - 26, 26, 3.9, 4.5));
+        for (const s of [-1, 1]) brow(g, HX + s * 16, HY - 6 + (ex === 'surprised' && s > 0 ? -6 : 0), s, 17, { n: 5, smile: 1, sad: -2, surprised: 0 }[ex], 3.4, hairD); // knitted, until he lets them go
+      });
+    },
+    dax(g, ex) { // edgy: hunched, hands jammed in his hoodie pocket, head cocked
+      const skin = '#f8e6dc', skinD = '#d8ae9e', hair = '#b0461e', hairD = '#5e1e0c', hood = '#1a1820', hoodD = '#0c0a10';
+      tilt(g, .16, () => part(g, () => g.ellipse(HX, HY - 14, 42, 42, 0, 0, 7), hairD));
+      part(g, () => g.rect(HX - 9, HY + 28, 18, 34), skinD);
+      g.save(); g.translate(HX, H); g.rotate(.05); g.translate(-HX, -H);
+      part(g, torso(g, 56, 152), hood, hoodD);
+      part(g, () => g.ellipse(HX, 152, 32, 11, 0, 0, 7), '#2a2632', '#141218'); // the hood, bunched
+      stroke(g, 2, '#b8bcc8', () => { g.moveTo(HX, 160); g.lineTo(HX, 272); g.moveTo(HX - 9, 160); g.lineTo(HX - 11, 196); g.moveTo(HX + 9, 160); g.lineTo(HX + 12, 192); });
+      part(g, limb(g, 70, 170, 58, 250, 11, 9), hood, hoodD); part(g, limb(g, 170, 170, 182, 250, 11, 9), hood, hoodD);
+      part(g, limb(g, 58, 250, 100, 288, 9, 8), hood, hoodD); part(g, limb(g, 182, 250, 140, 288, 9, 8), hood, hoodD);
+      part(g, () => { g.moveTo(HX - 54, 300); g.lineTo(HX - 34, 272); g.lineTo(HX + 34, 272); g.lineTo(HX + 54, 300); g.lineTo(HX + 54, H + 4); g.lineTo(HX - 54, H + 4); g.closePath(); }, '#24222a', hoodD); // the pocket swallows his hands
+      g.restore();
+      part(g, () => g.rect(HX - 10, HY + 44, 20, 5), hoodD); g.strokeStyle = '#b8bcc8'; g.lineWidth = 1.6; g.beginPath(); g.arc(HX, HY + 53, 3.5, 0, 7); g.stroke(); // choker
+      tilt(g, .16, () => {
+        const fs = faceShape(g, .9, 2);
+        part(g, fs, skin, skinD);
+        g.fillStyle = '#c07050'; for (const [x, y] of [[-18, 16], [-14, 19], [-10, 16], [12, 16], [16, 19], [20, 16]]) g.fillRect(HX + x, HY + y, 1.6, 1.6); // freckles
+        if (ex === 'surprised') blush(g, 18, HY + 22, .45, true);
+        eye(g, HX - 15, HY + 6, -1, { w: 10, h: 7, iris: '#7ad6cc', irisD: '#16585a', lash: '#2a1410', lid: .42, lw: 2.8, look: [-2, 1],
+          ...{ smile: { lid: .5 }, sad: { lid: .55, look: [0, 3], dull: true }, surprised: { lid: 0, h: 8.5, small: true, look: [0, 0] } }[ex] });
+        if (ex === 'sad') { g.save(); g.beginPath(); fs(); g.clip(); const L = g.createLinearGradient(0, HY - 14, 0, HY + 22); L.addColorStop(0, 'rgba(16,8,24,.7)'); L.addColorStop(1, 'rgba(16,8,24,0)'); g.fillStyle = L; g.fillRect(HX - 40, HY - 14, 80, 36); g.restore(); } // a shadow falls over his eyes
+        if (ex === 'n') stroke(g, 1.8, '#8a3a40', () => { g.moveTo(HX - 6, HY + 32); g.lineTo(HX + 7, HY + 31); });
+        if (ex === 'smile') { stroke(g, 1.8, '#8a3a40', () => { g.moveTo(HX - 7, HY + 32); g.quadraticCurveTo(HX + 2, HY + 34, HX + 9, HY + 27); }); part(g, () => { g.moveTo(HX + 2, HY + 32.5); g.lineTo(HX + 6, HY + 32); g.lineTo(HX + 4, HY + 37); g.closePath(); }, '#ffffff', null, true); } // a smirk, and a fang
+        if (ex === 'sad') stroke(g, 1.8, '#8a3a40', () => { g.moveTo(HX - 6, HY + 33); g.quadraticCurveTo(HX, HY + 30, HX + 6, HY + 33); });
+        if (ex === 'surprised') oMouth(g, HX, HY + 32, 2.6, 3.4);
+        part(g, () => { g.moveTo(HX - 40, HY - 6); g.quadraticCurveTo(HX - 46, HY - 58, HX + 4, HY - 56); g.quadraticCurveTo(HX + 46, HY - 54, HX + 42, HY - 4); g.lineTo(HX + 40, HY + 30); g.lineTo(HX + 30, HY + 10); g.lineTo(HX + 22, HY + 26); g.lineTo(HX + 8, HY - 2); g.lineTo(HX - 6, HY - 14); g.lineTo(HX - 18, HY - 8); g.lineTo(HX - 28, HY - 16); g.lineTo(HX - 36, HY + 2); g.closePath(); }, hair, hairD); // the fringe over one eye
+        stroke(g, 3, '#f09060', () => g.arc(HX - 4, HY - 24, 28, 3.7, 4.6));
+        g.fillStyle = '#b8bcc8'; for (const y of [HY + 12, HY + 18]) { g.beginPath(); g.arc(HX - 33, y, 1.8, 0, 7); g.fill(); } // piercings
+        brow(g, HX - 15, HY - 6 + (ex === 'surprised' ? -4 : 0), -1, 14, { n: 2, smile: 3, sad: -3, surprised: -1 }[ex], 2.2, hairD);
+      });
+    },
+  };
+  return (k, ex) => { const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; const g = c.getContext('2d'); g.scale(2, 2); CAST[k](g, ex); return c; };
+})();
+function inkify(c) { // flat colour bands, and a dark line wherever two very different colours meet: inked, not airbrushed
+  const g = c.getContext('2d'), w = c.width, h = c.height, im = g.getImageData(0, 0, w, h), d = im.data, L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { const j = i * 4; for (let k = 0; k < 3; k++) d[j + k] = Math.round(d[j + k] / 34) * 34; const on = d[j + 3] > 127; d[j + 3] = on ? 255 : 0; L[i] = on ? d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11 : -999; }
+  const o = new Uint8ClampedArray(d);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (L[i] < 0) continue;
+    if (Math.max(Math.abs(L[i] - L[i + 1]), Math.abs(L[i] - L[i - 1]), Math.abs(L[i] - L[i + w]), Math.abs(L[i] - L[i - w])) > 60) for (const j of [i, i + 1, i + w]) if (L[j] >= 0) { o[j * 4] = 22; o[j * 4 + 1] = 18; o[j * 4 + 2] = 26; } // 2px wide, to sit with the cast's heavy lines
+  }
+  im.data.set(o); g.putImageData(im, 0, 0); return c;
 }
 function birdPaint(g, R) { // you: a shoebill in profile, pale-eyed, with that enormous clog of a bill
   g.fillStyle = '#6e7a88'; g.beginPath(); g.moveTo(6, 70); g.quadraticCurveTo(8, 44, 20, 40); g.lineTo(36, 46); g.quadraticCurveTo(38, 60, 40, 70); g.closePath(); g.fill();
@@ -1532,8 +1518,12 @@ function birdPaint(g, R) { // you: a shoebill in profile, pale-eyed, with that e
 }
 function vnAssets() {
   if (VART) return;
-  VART = { bg: { atrium: dither(canvas2(160, 144, atriumBg)), sky: dither(canvas2(160, 144, skyBg)) }, p: {}, bird: dither(canvas2(70, 72, birdPaint), true) };
-  for (const k in PEOPLE) { VART.p[k] = {}; for (const ex of ['n', 'smile', 'sad', 'surprised']) VART.p[k][ex] = dither(canvas2(80, 110, personPaint(PEOPLE[k], ex)), true); }
+  VART = { bg: {}, p: {}, bird: inkify(canvas4(70, 72, birdPaint)) };
+  for (const k of ['atrium', 'sky']) { VART.bg[k] = new Image(); VART.bg[k].src = `art/l5/bg-${k}.jpg`; }
+  for (const k in NAMES) { // shortcut: one drawing per character for now, the reactions carry the mood until each expression is drawn
+    const img = new Image(); img.src = `art/l5/${k === 'theo' ? 'wei' : k}.png`;
+    VART.p[k] = { n: img, smile: img, sad: img, surprised: img };
+  }
 }
 function measure(s) { out.font = SERIF[0] + ' 100px ' + SERIF[2]; return out.measureText(s).width / 100 * SERIF[1]; }
 function vnWrap(s, w) { const lines = ['']; for (const word of s.split(' ')) { const l = lines[lines.length - 1]; if (l && measure(l + ' ' + word) > w) lines.push(word); else lines[lines.length - 1] = l ? l + ' ' + word : word; } return lines; }
@@ -1544,6 +1534,7 @@ function vnGo(id, fx) {
   if (fx) for (const k in fx) if (k === 'date') vn.date = fx.date; else vn.love[k] = (vn.love[k] || 0) + fx[k];
   if (id === 'END') { deadT = 90; state = 'win'; play(vnFinale); return; }
   const was = VN[vn.id].bg; vn.id = id; vn.ch = 0; vn.sel = 0; vn.lines = vnWrap(vnText(VN[id]), 140);
+  const C = vnC(VN[id]); vn.react = C ? { ex: C.split(':')[1], t0: vn.t } : null; // each new line replays its reaction
   if (VN[id].bg !== was) { vn.fade = 1; vn.fadeCol = VN[id].bg === 'lift' || VN[id].bg === 'void' ? '0,0,0' : '255,250,240'; if (VN[id].bg === 'void') play(heartStop); }
 }
 function vnStart() { vn = { id: 'lift1', ch: 0, sel: 0, fade: 1, fadeCol: '0,0,0', t: 0, lines: [], love: {}, date: 'mira' }; vnGo('lift1'); vn.fade = 1; vn.fadeCol = '0,0,0'; }
@@ -1551,7 +1542,13 @@ function vnStep() {
   frames++; levelT++; vn.t++;
   if (vn.fade > 0) { vn.fade = Math.max(0, vn.fade - .025); return; }
   const nd = VN[vn.id], total = vn.lines.join(' ').length, done = vn.ch >= total;
-  if (!done) { const before = vn.ch | 0; vn.ch += 1.1; if ((vn.ch | 0) % 4 === 0 && (vn.ch | 0) !== before) play(tick); }
+  if (!done) { // a blip of their voice every few letters while the line types out; narration just ticks
+    const before = vn.ch | 0, C = vnC(nd); vn.ch += 1.1;
+    if ((vn.ch | 0) % 4 === 0 && (vn.ch | 0) !== before) {
+      const [who, ex] = C ? C.split(':') : [];
+      play(C ? at => voice(at, who, ex === 'sad' ? -3 : ex === 'surprised' ? 2 : 0) : tick);
+    }
+  }
   if (done && nd.choices) {
     if (pressed.up || pressed.left) { vn.sel = (vn.sel + nd.choices.length - 1) % nd.choices.length; play(tick); }
     if (pressed.down || pressed.right) { vn.sel = (vn.sel + 1) % nd.choices.length; play(tick); }
@@ -1576,17 +1573,17 @@ function drawVN() {
   vnOn = true; ctx.clearRect(0, 0, W, H);
   const nd = VN[vn.id], g = vctx;
   g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none';
-  if (nd.bg === 'lift') { g.setTransform(2, 0, 0, 2, 0, 0); drawLift(g); g.setTransform(1, 0, 0, 1, 0, 0); }
+  if (nd.bg === 'lift') { g.setTransform(4, 0, 0, 4, 0, 0); drawLift(g); g.setTransform(1, 0, 0, 1, 0, 0); }
   else if (nd.bg === 'void') { // back down there: one flickering lamp, and something on the floor under it
-    g.setTransform(2, 0, 0, 2, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, 160, 144);
+    g.setTransform(4, 0, 0, 4, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, 160, 144);
     const fl = hash(vn.t >> 3) > .15 ? 1 : .3, R2 = g.createRadialGradient(80, 70, 2, 80, 80, 60);
     R2.addColorStop(0, `rgba(255,190,110,${.35 * fl})`); R2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = R2; g.fillRect(0, 0, 160, 144);
     g.fillStyle = `rgba(255,220,160,${fl})`; g.beginPath(); g.arc(80, 30, 1.6, 0, 7); g.fill(); g.strokeStyle = '#222'; g.beginPath(); g.moveTo(80, 0); g.lineTo(80, 28); g.stroke();
     g.fillStyle = `rgba(60,64,70,${.8 * fl})`; g.beginPath(); g.ellipse(80, 86, 14, 3.5, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(93, 85, 6, 1.6, -.2, 0, 7); g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
-  else g.drawImage(VART.bg[nd.bg], 0, 0);
-  g.setTransform(2, 0, 0, 2, 0, 0);
+  else g.drawImage(VART.bg[nd.bg], 0, 0, 640, 576);
+  g.setTransform(4, 0, 0, 4, 0, 0);
   if (nd.bg === 'atrium') for (let i = 0; i < 14; i++) { const a = (vn.t * .01 + hash(i) * 6.28); g.fillStyle = `rgba(255,248,220,${.3 + .3 * Math.sin(vn.t * .05 + i)})`; g.fillRect(10 + hash(i + 3) * 140 + Math.sin(a) * 4, 20 + (hash(i + 7) * 70 + vn.t * .05) % 70, .5, .5); } // dust in the sunlight
   if (nd.bg === 'sky') for (let i = 0; i < 16; i++) { // the freed birds, flying off
     const s = (vn.t * .3 + hash(i) * 200) % 220, x = 80 + (hash(i + 1) - .5) * s * 1.4, y = 70 - s * .35 + hash(i + 2) * 20, w = Math.sin(vn.t * .25 + i) * 1.6;
@@ -1594,7 +1591,28 @@ function drawVN() {
   }
   const breath = Math.sin(vn.t * .03) * .6;
   const C = vnC(nd);
-  if (C) { const [who, ex] = C.split(':'); g.drawImage(VART.p[who][ex], 32, 16 + breath, 96, 132); } // one of them at a time, face to face
+  const talking = vn.ch < vn.lines.join(' ').length, hop = talking ? -Math.abs(Math.sin(vn.t * .4)) * 1.6 : 0; // they bob while they speak
+  // reactions, keyed off the line's expression: surprised jumps with a shake, a flash and a "!"; smile double-hops with
+  // sparkles; sad sinks and the scene dims
+  const R = vn.react, rt = R ? vn.t - R.t0 : 1e9;
+  let ry = 0, rx = 0, flash = 0, dim = 0;
+  if (R && R.ex === 'surprised') { if (rt < 12) ry = -6 * Math.sin(rt / 12 * Math.PI); if (rt < 18) rx = (hash(rt) - .5) * 4 * (1 - rt / 18); if (rt < 8) flash = .7 * (1 - rt / 8); }
+  if (R && R.ex === 'smile' && rt < 24) ry = -2.5 * Math.abs(Math.sin(rt / 12 * Math.PI));
+  if (R && R.ex === 'sad') { ry = Math.min(rt, 20) / 20 * 3; dim = Math.min(rt, 20) / 20 * .25; }
+  if (dim) { g.fillStyle = `rgba(20,24,40,${dim})`; g.fillRect(0, 0, 160, 144); }
+  if (C) {
+    const [who, ex] = C.split(':');
+    g.drawImage(VART.p[who][ex], 32 + rx, 2 + breath + hop + ry, 96, 128);
+    if (R && R.ex === 'surprised' && rt < 40) { // the "!" pops in big, settles, then goes
+      const s = rt < 6 ? 1.6 - rt * .1 : 1; g.save(); g.translate(120, 16 + ry); g.scale(s, s);
+      g.font = '900 16px Georgia'; g.textAlign = 'center'; g.lineWidth = 2.5; g.strokeStyle = '#1a1020'; g.strokeText('!', 0, 0); g.fillStyle = '#ffd23a'; g.fillText('!', 0, 0); g.restore();
+    }
+    if (R && R.ex === 'smile' && rt < 36) for (let i = 0; i < 5; i++) { // little four-point sparkles around the head
+      const a = i * 1.26 + rt * .05, x = 80 + Math.cos(a) * 34, y = 34 + Math.sin(a) * 22 - rt * .2, k = (1 - rt / 36) * 2.4;
+      g.fillStyle = '#fff6b0'; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * .3, y); g.lineTo(x, y + k); g.lineTo(x - k * .3, y); g.fill(); g.beginPath(); g.moveTo(x - k, y); g.lineTo(x, y + k * .3); g.lineTo(x + k, y); g.lineTo(x, y - k * .3); g.fill();
+    }
+  }
+  if (flash) { g.fillStyle = `rgba(255,255,255,${flash})`; g.fillRect(0, 0, 160, 144); } // one of them at a time, face to face, high enough that the pose clears the text box
   g.filter = 'none';
   if (nd.bird || nd.choices && vn.ch >= vn.lines.join(' ').length) g.drawImage(VART.bird, -6, 36, 70, 72);
   const dark = nd.bg === 'void';
@@ -1607,7 +1625,8 @@ function drawVN() {
     text(who, 14, 96.6, '#f2d488', 'left', CAPS);
   }
   let left = vn.ch | 0;
-  vn.lines.forEach((l, i) => { if (left > 0) text(l.slice(0, left), 11, 106 + i * 7.6, who ? '#2a2030' : dark ? '#8a7a6a' : '#5a4a60', 'left', who ? SERIF : ['italic 500', SERIF[1], SERIF[2]]); left -= l.length + 1; });
+  const lh = vn.lines.length > 4 ? 6.5 : 7.6; // Gaegu runs wider: a few lines need a fifth row, so those pack tighter
+  vn.lines.forEach((l, i) => { if (left > 0) text(l.slice(0, left), 11, 105.5 + i * lh, who ? '#2a2030' : dark ? '#8a7a6a' : '#5a4a60', 'left', who ? SERIF : ['italic 500', SERIF[1], SERIF[2]]); left -= l.length + 1; });
   const done = vn.ch >= vn.lines.join(' ').length;
   if (done && !nd.choices && (vn.t >> 4) & 1) { g.fillStyle = '#c9a24a'; g.beginPath(); g.moveTo(146, 134); g.lineTo(150, 134); g.lineTo(148, 136.5); g.fill(); }
   if (done && nd.choices) nd.choices.forEach(([s, , fx], i) => { // the choices, centered over the scene; a heart by anyone you charmed
@@ -1623,6 +1642,16 @@ function drawVN() {
 // its sounds: soft and expensive. A harp, strings, a little chime.
 function harp(m, at, vol) { const f = 440 * 2 ** ((m - 69) / 12); osc('triangle', f, f, at, 1.8, vol, .5, .003, 3000); osc('sine', f * 2, f * 2, at, .9, vol * .3, .5, .003); }
 const tick = at => osc('sine', 2400, 2300, at, .025, .006, .1, .002);
+const VOICES = { mira: [70, .05], juno: [69, .08], theo: [52, .08], dax: [57, .07] }; // pitch (midi), loudness: Mira soft and high, Juno bright, Wei low, Dax nasal-mid
+const VOWELS = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [300, 870]]; // a e i o u: the two formants that make a buzz sound like a mouth
+function voice(at, who, shift = 0) { // a GBA-style talk blip, but sung through a random vowel so it reads as a person; shift in semitones
+  const [m, vol] = VOICES[who] || [62, .07], [f1, f2] = VOWELS[Math.random() * 5 | 0], hz = 440 * 2 ** ((m + shift + (Math.random() * 5 | 0) - 2 - 69) / 12);
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, at); o.frequency.linearRampToValueAtTime(hz * .93, at + .07); // a little fall, like a syllable
+  g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(vol, at + .01); g.gain.exponentialRampToValueAtTime(.001, at + .075);
+  for (const [fq, q] of [[f1, 6], [f2, 9]]) { const f = audio.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q; o.connect(f).connect(g); }
+  g.connect(audio.destination); o.start(at); o.stop(at + .08);
+}
 const page = at => { noiz(at, .18, .03, 'bandpass', 3000, 1200, 1, .2, .02); harp(81, at, .02); };
 const chime = at => [74, 78, 81, 86].forEach((m, i) => harp(m, at + i * .06, .025));
 const heartStop = at => { osc('sine', 62, 38, at, .16, .3, 0, .004, 140); osc('sine', 58, 36, at + .27, .14, .2, 0, .004, 140); osc('sine', 60, 40, at + 1.6, .12, .08, 0, .004, 140); }; // two beats, then one faint one, then none
@@ -1651,7 +1680,7 @@ const hits = (x, y, w, h) => p.x < x + w && p.x + p.w > x && p.y < y + h && p.y 
 // ---------- state ----------
 const keys = {}, pressed = {};
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-               KeyZ: 'jump', KeyX: 'jump', Space: 'jump', Enter: 'start', KeyR: 'restart',
+               KeyZ: 'jump', KeyX: 'jump', Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', Enter: 'start', KeyR: 'restart',
                Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', KeyQ: 'swap', KeyC: 'swap' }; // the last five: level 4's beak upgrades
 addEventListener('keydown', e => {
   audio ??= new AudioContext(); audio.resume(); // browsers only allow sound after a key press
@@ -1670,7 +1699,7 @@ function spawn() {
     for (const g of gang) if (g.r != null && !g.dead) route[g.r].st = 0; // they'll be back where they were
     gang = []; spits = []; bullets = []; parts = []; pops = [];
     const y = phase === 'street' ? Math.min(...CPS.filter(c => c >= best)) : 116; // the last crosswalk you reached
-    Object.assign(p, { hp: 5, x: free(76, y), y, w: 8, h: 10, fx: 0, fy: -1, dir: 'up', step: 0, cool: 0, slash: 0, inv: 90 });
+    Object.assign(p, { hp: 5, x: free(76, y), y, w: 8, h: 10, fx: 0, fy: -1, dir: 'up', step: 0, cool: 0, slash: 0, inv: 90, dash: 0, dashCd: 0, hold: 0, diag: 0 });
     if (phase === 'street') camY = Math.max(0, Math.min(LONG - H, p.y - 84)); else { camY = 0; startPhase(phase); }
     return; // the boss keeps his wounds
   }
@@ -1972,7 +2001,7 @@ function draw() {
     text('Stomp evil eggs', 80, 61, 'k', 'center');
     text('and hunters!', 80, 72, 'k', 'center');
     blit(BIRD_A, 30, GROUND * T - 16);
-    if (blink()) text('PRESS START', 80, 96, 'k', 'center');
+    if (blink()) text('PRESS SPACE', 80, 96, 'k', 'center');
     return;
   }
   if (LEVELS[level].fps) drawFps();
@@ -1994,15 +2023,16 @@ function draw() {
     text(state === 'over' ? 'GAME OVER' : cause, 80, 21, 'r', 'center');
     if (state === 'over') text(cause, 80, 31, 'k', 'center');
     wrap(quote, 18).forEach((line, i) => text(line, 80, 46 + i * 11, 'k', 'center'));
-    if (!deadT && blink()) text('PRESS START', 80, 117, 'k', 'center');
+    if (!deadT && blink()) text('PRESS SPACE', 80, 117, 'k', 'center');
   } else if (state === 'clear') {
     box(8, 24, 144, 92);
     text('LEVEL ' + (level + 1) + ' CLEAR!', 80, 32, 'k', 'center');
     text('LUNGFISH ' + fish.filter(f => f.got).length + '/' + fish.length, 80, 48, 'k', 'center');
     text('NEXT:', 80, 66, 'k', 'center');
     text(LEVELS[level + 1].name, 80, 78, 'k', 'center');
-    if (!deadT && blink()) text('PRESS START', 80, 100, 'k', 'center');
+    if (!deadT && blink()) text('PRESS SPACE', 80, 100, 'k', 'center');
   } else if (state === 'win') {
+    if (LEVELS[level].vn) texts.length = 0; // the last line of dialogue was queued too, and text draws over the box
     box(4, 16, 152, 104);
     text(LEVELS[level].vn ? 'ONLY MORNING' : 'YOU MADE IT OUT', 80, 24, 'k', 'center');
     text('LUNGFISH ' + fishGot + '/' + fishAll, 80, 40, 'k', 'center');
@@ -2010,7 +2040,7 @@ function draw() {
     text('Real shoebills', 80, 68, 'k', 'center');
     text('are listed as', 80, 78, 'k', 'center');
     text('VULNERABLE', 81, 89, 'k', 'center'); text('VULNERABLE', 80, 88, 'o', 'center');
-    if (!deadT && blink()) text('PRESS START', 80, 104, 'k', 'center');
+    if (!deadT && blink()) text('PRESS SPACE', 80, 104, 'k', 'center');
   }
 }
 
@@ -2185,6 +2215,7 @@ function alert(at) { tone('square', 88, at, .08, .05); tone('square', 88, at + .
 function siren(at) { for (let i = 0; i < 4; i++) sweep('square', i & 1 ? 900 : 600, i & 1 ? 600 : 900, at + i * .25, .25, .035); }
 function rotor(at) { hiss(at, .07, .1, 400, 150, 1); }
 function ouch(at) { sweep('square', 900, 250, at, .14, .06); hiss(at, .08, .15, 2000, 600, 1); }
+function flutter(at) { for (let i = 0; i < 4; i++) hiss(at + i * .05, .05, .12, 500, 2500, 1.5); } // quick wingbeats
 function swish(at) { hiss(at, .14, .25, 700, 6000, 2); }
 function slice(at) { swish(at); sweep('sawtooth', 1200, 300, at + .05, .2, .05); }
 function fanfare(at) { [65, 69, 72, 77, 81].forEach((m, i) => tone('square', m, at + i * .11, i === 4 ? .9 : .11, .06)); tone('triangle', 53, at + .44, .9, .15); }
@@ -2197,7 +2228,7 @@ function frame(now) {
   draw(); present();
   requestAnimationFrame(frame);
 }
-Promise.all(['8px "Press Start 2P"', '600 8px Cinzel', '500 8px "Cormorant Garamond"', 'italic 500 8px "Cormorant Garamond"'].map(f => document.fonts.load(f))).finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
+Promise.all(['8px "Press Start 2P"', '400 8px Gaegu', '700 8px Gaegu'].map(f => document.fonts.load(f))).finally(() => requestAnimationFrame(now => { last = now; frame(now); }));
 </script>
 </body>
 </html>
