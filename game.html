@@ -1908,6 +1908,7 @@ addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) keys[k] = false;
 
 const p = { w: 10, h: 14 };
 let state = 'title', t = 0, frames = 0, lives = 3, checkpoint = 0, deadT = 0, dyingT = 0, levelT = 0;
+let furthest = 0; try { furthest = +localStorage.getItem('shoebill.furthest') || 0; } catch (e) {} // the furthest level ever reached, kept between visits
 let foes = [], bullets = [], fishGot = 0, fishAll = 0;
 
 function spawn() {
@@ -1929,13 +1930,15 @@ function spawn() {
   bullets = []; parts = []; pops = [];
 }
 const dust = (x, y, n) => { for (let i = 0; i < n; i++) parts.push({ x, y: y - 1, vx: (i % 2 ? 1 : -1) * (.4 + Math.random() * .7), vy: -Math.random() * .5, life: 10 + Math.random() * 8, col: 'm' }); };
-function startLevel(n) { loadLevel(n); lives = 3; checkpoint = 0; levelT = 0; beat = 0; spawn(); state = 'play'; }
+function startLevel(n) {
+  if (n > furthest) { furthest = n; try { localStorage.setItem('shoebill.furthest', n); } catch (e) {} } // storage can be blocked: progress then lasts only this visit
+  loadLevel(n); lives = 3; checkpoint = 0; levelT = 0; beat = 0; spawn(); state = 'play'; }
 // game.html?level=3 starts at that level, for playtesting
 const FIRST = Math.max(0, Math.min(LEVELS.length - 1, (+new URLSearchParams(location.search).get('level') || 1) - 1));
 function reset() { fishGot = fishAll = frames = 0; beat = 0; startLevel(FIRST); }
 // After a failure you may go back to any level you've reached, never past it. pickMax: the furthest you got.
 let pick = 0, pickMax = 0;
-function openSelect(n) { pick = pickMax = n; state = 'select'; deadT = 25; }
+function openSelect(n) { pick = n; pickMax = Math.max(n, furthest); state = 'select'; deadT = 25; } // the cursor starts where you fell; you may go up to the furthest level reached
 const BACK = +new URLSearchParams(location.search).get('select'); // game.html?select=5: back from losing the EBA game
 if (BACK) openSelect(Math.max(0, Math.min(LEVELS.length, BACK) - 1));
 
