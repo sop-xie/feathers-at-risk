@@ -1310,16 +1310,42 @@ const VN = {
     choices: [['Mira, who stares at the floor', 'dm1', { date: 'mira' }], ['Wei, who guards the door', 'da1', { date: 'theo' }], ['Juno, who knows your stats', 'dj1', { date: 'juno' }], ['Dax, who says he does not care', 'dv1', { date: 'dax' }]] },
   dm1: { bg: 'sky', C: 'mira:smile', who: 'MIRA', text: "It's so quiet up here. Nobody ever leaves the summit, you know. I always thought that was sad. With you, it doesn't feel sad.", next: 'dm2' },
   dm2: { C: 'mira:smile', who: 'MIRA', text: "Your feathers are the colour of rain clouds. I'd like to sit with you until the rain comes. However long that takes.",
-    choices: [['*lean against her*', 'end1'], ['*clatter, very softly*', 'end1']] },
+    choices: [['*lean against her*', 'end1'], ['*clatter, very softly*', 'end1'], ['*tap her notebook: keep writing*', 'fm1']] },
   da1: { bg: 'sky', C: 'theo:n', who: 'WEI', text: "From up here I can see every door in the city, and none of them can see me. That's the job.", next: 'da2' },
   da2: { C: 'theo:smile', who: 'WEI', text: "I've watched a lot of things climb up here. You're the first one I didn't want to see go.",
-    choices: [['*bow*', 'end1'], ['*stare into the sun*', 'end1']] },
+    choices: [['*bow*', 'end1'], ['*stare into the sun*', 'end1'], ['*stand his watch beside him*', 'fa1']] },
   dj1: { bg: 'sky', C: 'juno:smile', who: 'JUNO', text: "Okay okay okay, fun fact: you can stand still for HOURS. So let's do it! Let's just stand here forever! I'll count!", next: 'dj2' },
   dj2: { C: 'juno:smile', who: 'JUNO', text: "...one thousand and one, one thousand and two... hey. You're really good at this. You're not even breathing.",
-    choices: [['*stand perfectly still*', 'end1'], ['*moo*', 'end1']] },
+    choices: [['*stand perfectly still*', 'end1'], ['*moo*', 'end1'], ['*clatter once for every number*', 'fj1']] },
   dv1: { bg: 'sky', C: 'dax:n', who: 'DAX', text: "Everyone up here acts like it's morning forever. Doesn't it bother you? That nobody's heart is beating?", next: 'dv2' },
   dv2: { C: 'dax:smile', who: 'DAX', text: "...Doesn't bother me either. Not with you here. Stay. We can be cold together.",
-    choices: [['*stare*', 'end1'], ['*whine*', 'end1']] },
+    choices: [['*stare*', 'end1'], ['*whine*', 'end1'], ['*rest your bill on his shoulder*', 'fv1']] },
+  // The hidden way out: give your date the one thing they wanted, and they break. They were sent to make you let go.
+  fm1: { C: 'mira:surprised', who: 'MIRA', text: 'You want me to... keep writing about you? Even the boring parts? Even how you sleep standing up on one leg?', next: 'fm2' },
+  fm2: { C: 'mira:sad', cry: true, who: 'MIRA', text: "Stop. Please stop being so gentle. I can't do this. I can't, I can't, I'm so sorry.", next: 'f1' },
+  fa1: { C: 'theo:surprised', who: 'WEI', text: "You're... keeping watch with me. Nobody's ever stood a shift with me. Not once. Not in all the mornings.", next: 'fa2' },
+  fa2: { C: 'theo:sad', cry: true, who: 'WEI', text: "Don't. Don't be kind to me, bird. I can't do this. I can't do this.", next: 'f1' },
+  fj1: { C: 'juno:surprised', who: 'JUNO', text: 'One thousand and three... CLAT. One thousand and four... CLAT. You\'re COUNTING with me?? Nobody counts with me!', next: 'fj2' },
+  fj2: { C: 'juno:sad', cry: true, who: 'JUNO', text: "Oh no. Oh no no no no. I'm crying. Don't look. I can't do this. I literally cannot do this.", next: 'f1' },
+  fv1: { C: 'dax:surprised', who: 'DAX', text: "...What are you doing. That's heavy. Your bill's heavy. ...Don't move. Don't you dare move.", next: 'fv2' },
+  fv2: { C: 'dax:sad', cry: true, who: 'DAX', text: "Dammit. Dammit. I can't do this. I can't.", next: 'f1' },
+  f1: { C: '*:sad', cry: true, who: '*', text: {
+    mira: "I was supposed to erase you. For shoebill kind. Everyone who reaches the summit, we keep them happy until they let go. Then they're gone. Like a page torn out.",
+    theo: "I wasn't guarding the door to keep things out. I was keeping you in. I was supposed to erase you. For shoebill kind.",
+    juno: "Stats don't lie, so I won't either. I was supposed to erase you. For shoebill kind. All the fun facts were to keep you smiling till you let go.",
+    dax: "Tch. Don't look at me. ...I was supposed to erase you. For shoebill kind. That's the job up here. Keep you warm till you stop asking questions." }, next: 'f2' },
+  f2: { C: '*:sad', cry: true, who: '*', text: {
+    mira: "But you're just so precious. As a shoebill. The way you stand. The way you look at things like they matter. I won't tear you out.",
+    theo: "But you're so precious as a shoebill. I've watched ten thousand things climb up here. I'm not losing the one who stood my watch.",
+    juno: "But you're SO precious as a shoebill. Like, unfairly precious. I can't. I won't. I'm still crying, don't look.",
+    dax: "But you're... precious. As a shoebill. There. I said it. Don't you dare be happy about it. ...Be happy about it." }, next: 'f3' },
+  f3: { C: '*:n', who: '*', text: "There's one way back down. The summit lets a soul play for its life. One game. Win, and you wake up on the concrete. Breathing.", next: 'f4' },
+  f4: { C: '*:surprised', who: '*', text: {
+    mira: "It's... basketball. Please don't laugh. I'll play on your team. I'm not very good. You'll be good. You have the wingspan.",
+    theo: "It's basketball. The summit is very, very old. I'll cover your back. The other two won't go easy on you.",
+    juno: "It's BASKETBALL! Two on two! I'm on your team! Two and a half meter wingspan, you are going to DUNK SO HARD.",
+    dax: "It's basketball. Yeah. I know. I'll play with you. Don't make me regret it. ...Win." },
+    choices: [['*clatter clatter clatter*', 'BALL'], ['*bow, then spread your wings*', 'BALL']] },
   end1: { C: '*:smile', text: 'The sun is warm. Warmer than it should be, this high up.', next: 'end2' },
   end2: { C: '*:n', text: 'You try to remember the lift stopping. The door. The dark. How many hits you had left. None of it comes.', next: 'end3' },
   end3: { C: '*:smile', who: '*', text: { mira: "It's okay. I'm right here. You can close your eyes now.", theo: "Come on. The view's better from the other side. I've got you.", juno: "Hey. Hey, it's okay. I'll keep counting for you.", dax: "Don't look down. ...I mean it. Don't." },
@@ -1329,6 +1355,8 @@ const VN = {
 };
 { let bg = 'lift'; for (const k in VN) bg = VN[k].bg ||= bg; } // a scene keeps the last background until it names a new one
 const NAMES = { theo: 'WEI', mira: 'MIRA', juno: 'JUNO', dax: 'DAX' };
+// where each portrait's eyes sit, in the 160x144 scene (portraits are drawn 96x128 at x 32): the tears start here
+const TEAR_EYES = { mira: [[72.7, 49], [86.2, 48]], juno: [[63, 50], [79.3, 46]], theo: [[63.4, 60], [82, 53]], dax: [[71, 39], [84, 36]] };
 
 function canvas4(w, h, paint) { const c = document.createElement('canvas'); c.width = w * 4; c.height = h * 4; const g = c.getContext('2d'); g.scale(4, 4); paint(g, rng(w * 7 + h)); return c; }
 const lin = (g, x0, y0, x1, y1, stops) => { const L = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => L.addColorStop(o, c)); return L; };
@@ -1533,6 +1561,7 @@ const vnC = nd => nd.C && nd.C.replace('*', vn.date);
 function vnGo(id, fx) {
   if (fx) for (const k in fx) if (k === 'date') vn.date = fx.date; else vn.love[k] = (vn.love[k] || 0) + fx[k];
   if (id === 'END') { deadT = 90; state = 'win'; play(vnFinale); return; }
+  if (id === 'BALL') { location.href = `hoops.html?story=${vn.date}`; return; } // the game for your life, with your date on your team
   const was = VN[vn.id].bg; vn.id = id; vn.ch = 0; vn.sel = 0; vn.lines = vnWrap(vnText(VN[id]), 140);
   const C = vnC(VN[id]); vn.react = C ? { ex: C.split(':')[1], t0: vn.t } : null; // each new line replays its reaction
   if (VN[id].bg !== was) { vn.fade = 1; vn.fadeCol = VN[id].bg === 'lift' || VN[id].bg === 'void' ? '0,0,0' : '255,250,240'; if (VN[id].bg === 'void') play(heartStop); }
@@ -1603,6 +1632,19 @@ function drawVN() {
   if (C) {
     const [who, ex] = C.split(':');
     g.drawImage(VART.p[who][ex], 32 + rx, 2 + breath + hop + ry, 96, 128);
+    if (nd.cry) for (const [ex0, ey0] of TEAR_EYES[who]) { // tears: a wet streak down the cheek, and drops rolling along it
+      const x0 = ex0 + rx, y0 = ey0 + 2 + breath + hop + ry;
+      g.fillStyle = 'rgba(124,196,255,.55)'; g.fillRect(x0 - .5, y0, 1, 9);
+      g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(x0 - 1.5, y0 - 1.2, 3, .8); // brimming
+      for (let k = 0; k < 2; k++) {
+        const d = (vn.t * .3 + k * 14 + ex0) % 28, y = y0 + d;
+        g.globalAlpha = Math.min(1, 1.6 - d / 18);
+        g.fillStyle = '#1a3a6a'; g.beginPath(); g.ellipse(x0, y + 1, 1.5, 2.1, 0, 0, 7); g.fill();
+        g.fillStyle = '#7cc4ff'; g.beginPath(); g.ellipse(x0, y + 1, 1.1, 1.7, 0, 0, 7); g.fill();
+        g.fillStyle = '#ffffff'; g.fillRect(x0 - .6, y + .1, .6, .7);
+        g.globalAlpha = 1;
+      }
+    }
     if (R && R.ex === 'surprised' && rt < 40) { // the "!" pops in big, settles, then goes
       const s = rt < 6 ? 1.6 - rt * .1 : 1; g.save(); g.translate(120, 16 + ry); g.scale(s, s);
       g.font = '900 16px Georgia'; g.textAlign = 'center'; g.lineWidth = 2.5; g.strokeStyle = '#1a1020'; g.strokeText('!', 0, 0); g.fillStyle = '#ffd23a'; g.fillText('!', 0, 0); g.restore();
