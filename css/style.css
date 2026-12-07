@@ -177,6 +177,16 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px 12px; min-height: 36px; margin-bottom: 6px;
 }
+.stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.sort-tabs { display: inline-flex; align-items: center; gap: 4px; }
+.sort-tabs[hidden] { display: none; }
+.sort-tabs button {
+  min-height: 36px; padding: 5px 11px; border: 1px solid #c7c7c7; border-radius: 999px;
+  background: rgba(255, 255, 255, .92); font: 600 13px var(--sans); color: var(--ink-2); cursor: pointer;
+}
+.sort-tabs button:hover { border-color: var(--ink); color: var(--ink); }
+.sort-tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.sort-tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .crumbs {
   font-size: 13px; color: var(--muted);
   background: rgba(255, 255, 255, .92); border-radius: 999px; padding: 6px 12px;
@@ -204,6 +214,9 @@ circle.order { fill: #f3f3ef; stroke: #dddcd6; stroke-width: 1; }
 circle.family { fill: #fff; stroke: #e0dfd9; stroke-width: .75; }
 /* a closed group, filled (inline) with its share-threatened shade */
 circle.group.solid { stroke: #fff; stroke-width: 1; transition: fill .3s; }
+circle.sort-well { vector-effect: non-scaling-stroke; cursor: zoom-out; }
+circle.sort-well.mainland { fill: #faf9f6; stroke: #d6d4cc; stroke-width: 1.25; }
+circle.sort-well.island { fill: #fff; stroke: var(--ink); stroke-width: 2; }
 /* No opacity transition here: animating 10,934 dots at once stalled filter clicks for 1-3 s. */
 circle.leaf { cursor: pointer; }
 circle.leaf.nt { stroke: rgba(0, 0, 0, .16); stroke-width: .6; vector-effect: non-scaling-stroke; }
@@ -220,6 +233,13 @@ circle.leaf.faded { opacity: .26; }
 .labels g.on-dark text { stroke: rgba(18, 18, 18, .82); }
 .labels g.on-dark .l1 { fill: #ffffff; }
 .labels g.on-dark .l2 { fill: rgba(255, 255, 255, .92); }
+.sort-overlay text { font-family: var(--sans); paint-order: stroke; stroke: rgba(255, 255, 255, .95); stroke-width: 4px; stroke-linejoin: round; }
+.sort-axis { stroke: var(--ink-2); stroke-width: 1.5; }
+.sort-axis-arrow { fill: var(--ink-2); }
+.sort-end { font-size: 14px; font-weight: 700; fill: var(--ink); }
+.sort-weight { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.sort-pile-title { font-size: 15px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+.sort-pile-stat { font-size: 13.5px; fill: var(--ink-2); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .notes text { font-size: 13px; fill: var(--ink); }
 .notes tspan.b { font-weight: 700; }
 .notes line { stroke: var(--ink); stroke-width: 1; }
@@ -306,7 +326,7 @@ circle.leaf.faded { opacity: .26; }
   .card { position: static; width: auto; margin-top: 8px; }
 }
 @media (pointer: coarse) {
-  .pills button, .jump-btn, .reset, .crumbs button { min-height: 44px; }
+  .pills button, .jump-btn, .reset, .crumbs button, .sort-tabs button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .legend .key, .cmp-fill, circle.group.solid { transition: none !important; }

@@ -188,11 +188,14 @@ a { color: var(--ink); }
 .cmp-avg { width: 2px; opacity: .9; }
 .cmp-base { font-size: 15px; color: var(--ink-2); }
 .pills-label, .jumps-label { font-size: 10px; color: var(--ink-2); }
-.pills button, .reset, .search input, .crumbs, .jump-btn {
+.pills button, .reset, .search input, .crumbs, .jump-btn, .sort-tabs button {
   font-family: var(--sans); color: var(--ink); background: var(--hi);
   border: 3px solid var(--ink); border-radius: 0; box-shadow: 3px 3px 0 var(--ink-2);
 }
 .pills button { font-size: 17px; padding: 4px 12px; }
+.sort-tabs button { font-size: 17px; font-weight: 400; padding: 4px 11px; }
+.sort-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--hi); border-color: var(--ink); }
+.sort-tabs button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .jump-btn { font-size: 17px; padding: 3px 11px; border-style: dashed; background: var(--paper-2); box-shadow: 2px 2px 0 var(--ink-2); }
 .jump-btn.jump-mine { border-style: solid; border-color: var(--cr); color: var(--cr); background: var(--hi); }
 .pills button:hover, .reset:hover, .search input:hover, .jump-btn:hover { background: #f3f7e2; border-style: solid; color: var(--ink); }
@@ -212,6 +215,8 @@ a { color: var(--ink); }
 circle.order { fill: var(--paper-2); stroke: var(--rule); }
 circle.family { fill: var(--hi); stroke: var(--rule); }
 circle.group.solid { stroke: var(--paper); }
+circle.sort-well.mainland { fill: var(--paper-2); stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 5 4; }
+circle.sort-well.island { fill: var(--hi); stroke: var(--ink); stroke-width: 3; }
 circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
 circle.leaf.faded { opacity: .32; }
 .labels text, .notes text { font-size-adjust: none; stroke: var(--hi); }
@@ -222,6 +227,13 @@ circle.leaf.faded { opacity: .32; }
 .labels g.on-dark .l2 { fill: var(--paper); }
 .notes text { font-size: 17px; stroke: var(--paper); }
 .notes tspan.b { font-weight: 400; fill: var(--ink); }
+.sort-overlay text { font-size-adjust: none; stroke: var(--paper); }
+.sort-axis { stroke: var(--ink); stroke-width: 2.5; }
+.sort-axis-arrow { fill: var(--ink); }
+.sort-end { font-family: var(--pixel); font-size: 11px; font-weight: 400; fill: var(--ink); }
+.sort-weight { font-size: 18px; fill: var(--ink-2); }
+.sort-pile-title { font-family: var(--pixel); font-size: 11px; font-weight: 400; fill: var(--ink); }
+.sort-pile-stat { font-size: 19px; fill: var(--ink-2); }
 #chart .mag { stroke: var(--ink); filter: none; }
 .tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }
 .tooltip .t-thumb { border: 2px solid var(--ink); background: var(--paper-2); }

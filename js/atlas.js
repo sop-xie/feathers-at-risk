@@ -164,6 +164,13 @@ const groupCircles = world.append("g").selectAll("circle").data(groups).join("ci
   .attr("class", (d) => `group ${d.data.level}`)
   .attr("cx", (d) => d.x).attr("cy", (d) => d.y).attr("r", (d) => d.r);
 
+// Two-pile wells used in "Mainland vs. Island" family sort mode.
+const sortWells = world.append("g").attr("class", "sort-wells").style("display", "none");
+const mainlandWell = sortWells.append("circle").attr("class", "sort-well mainland")
+  .on("click", (e) => { e.stopPropagation(); zoomOut(); });
+const islandWell = sortWells.append("circle").attr("class", "sort-well island")
+  .on("click", (e) => { e.stopPropagation(); zoomOut(); });
+
 // Extinct species are hollow gray rings (outer edge = the dot's radius).
 const leafCircles = world.append("g").selectAll("circle").data(leaves).join("circle")
   .attr("class", (d) => `leaf ${d.data.bird.status.toLowerCase()}${GONE.has(d.data.bird.status) ? " gone" : ""}`)
@@ -179,20 +186,162 @@ const hoverRing = world.append("circle").attr("class", "ring").style("display", 
 const mag = world.append("circle").attr("class", "mag").attr("pointer-events", "none").style("display", "none");
 const selectedRing = world.append("circle").attr("class", "ring selected").style("display", "none");
 const labelLayer = svg.append("g").attr("class", "labels").attr("pointer-events", "none");
+const sortOverlay = svg.append("g").attr("class", "sort-overlay").attr("pointer-events", "none");
 const notesLayer = svg.append("g").attr("class", "notes").attr("pointer-events", "none");
 
 let focus = root;
 let view = [root.x, root.y, root.r * 2];
+let familySort = "pack"; // "pack" | "mass" | "island"
+let sortLayout = null;
+
 const toScreen = (x, y) => {
   const k = SIZE / view[2];
   return [(x - view[0]) * k + SIZE / 2, (y - view[1]) * k + SIZE / 2];
 };
+
+function targetPos(d) {
+  if (d.data.bird && sortLayout?.positions.has(d)) return sortLayout.positions.get(d);
+  return [d.x, d.y, d.r];
+}
+
+function computeSortLayout() {
+  sortLayout = null;
+  if (familySort === "pack" || focus.data.level !== "family") return;
+  const kids = (focus.children ?? []).filter((d) => d.value > 0);
+  if (kids.length < 2) return;
+  const R = focus.r;
+  const positions = new Map();
+
+  if (familySort === "mass") {
+    const sorted = [...kids].sort((a, b) => a.data.bird.mass - b.data.bird.mass || RANK.indexOf(b.data.bird.status) - RANK.indexOf(a.data.bird.status));
+    const n = sorted.length;
+    const cols = n <= 12 ? n : Math.min(34, Math.max(8, Math.round(Math.sqrt(n * 2.5))));
+    const rows = Math.ceil(n / cols);
+    const W = 2.4 * R;
+    const H = 1.24 * R;
+    const stepX = cols > 1 ? W / (cols - 1) : 0;
+    const dMax = Math.min(cols > 1 ? stepX * 0.86 : 0.28 * R, (H / rows) * 0.86, 0.26 * R);
+    const dotR = dMax / 2;
+    const stepY = dMax * 1.12;
+    const yBase = focus.y + 0.54 * R;
+    const xStart = cols > 1 ? focus.x - W / 2 : focus.x;
+
+    // Sequential mass columns; within each column, threatened sit at the bottom axis
+    // so any rise in threat toward heavier birds forms a visible red wave on the right.
+    let idx = 0;
+    const baseSize = Math.floor(n / cols);
+    const extra = n % cols;
+    for (let c = 0; c < cols; c++) {
+      const sz = baseSize + (c < extra ? 1 : 0);
+      const col = sorted.slice(idx, idx + sz).sort((a, b) => RANK.indexOf(b.data.bird.status) - RANK.indexOf(a.data.bird.status));
+      idx += sz;
+      const cx = xStart + c * stepX;
+      col.forEach((node, row) => {
+        positions.set(node, [cx, yBase - dotR - row * stepY, dotR]);
+      });
+    }
+    sortLayout = {
+      mode: "mass",
+      family: focus,
+      positions,
+      x0: xStart - dotR,
+      x1: xStart + (cols - 1) * stepX + dotR,
+      yAxis: yBase + 0.08 * R,
+      minMass: sorted[0].data.bird.mass,
+      maxMass: sorted.at(-1).data.bird.mass,
+    };
+    return;
+  }
+
+  if (familySort === "island") {
+    const byStatus = (a, b) => RANK.indexOf(b.data.bird.status) - RANK.indexOf(a.data.bird.status);
+    const mainList = kids.filter((d) => d.data.bird.island !== 1).sort(byStatus);
+    const islList = kids.filter((d) => d.data.bird.island === 1).sort(byStatus);
+    const packGroup = (arr) => {
+      if (!arr.length) return null;
+      const items = arr.map((node) => ({ node, r: 1 }));
+      d3.packSiblings(items);
+      const enc = d3.packEnclose(items);
+      return { items, cx: enc.x, cy: enc.y, r: enc.r };
+    };
+    const mPack = packGroup(mainList);
+    const iPack = packGroup(islList);
+    const rMraw = mPack?.r ?? 0;
+    const rIraw = iPack?.r ?? 0;
+    const maxRawH = 2 * Math.max(rMraw, rIraw, 1);
+    const sumRawW = 2 * (rMraw + rIraw || 1);
+    const s = Math.min((2.32 * R) / sumRawW, (1.38 * R) / maxRawH);
+    const dotR = s * 0.92;
+    const wellPad = Math.max(dotR * 0.45, 0.035 * R);
+    const rM = mPack ? rMraw * s + wellPad : 0.24 * R;
+    const rI = iPack ? rIraw * s + wellPad : 0.24 * R;
+    const gap = Math.max(0.24 * R, 0.14 * (rM + rI));
+    const span = 2 * rM + gap + 2 * rI;
+    const cxL = focus.x - span / 2 + rM;
+    const cxR = focus.x + span / 2 - rI;
+    const cy = focus.y + 0.1 * R;
+
+    if (mPack) {
+      for (const it of mPack.items) positions.set(it.node, [cxL + (it.x - mPack.cx) * s, cy + (it.y - mPack.cy) * s, dotR]);
+    }
+    if (iPack) {
+      for (const it of iPack.items) positions.set(it.node, [cxR + (it.x - iPack.cx) * s, cy + (it.y - iPack.cy) * s, dotR]);
+    }
+    sortLayout = {
+      mode: "island",
+      family: focus,
+      positions,
+      mainland: { x: cxL, y: cy, r: rM, empty: !mPack, stats: count(mainList.map((d) => d.data.bird)) },
+      island: { x: cxR, y: cy, r: rI, empty: !iPack, stats: count(islList.map((d) => d.data.bird)) },
+    };
+  }
+}
+
+function drawSortOverlay() {
+  sortOverlay.selectAll("*").remove();
+  if (!sortLayout || sortLayout.family !== focus) {
+    sortWells.style("display", "none");
+    return;
+  }
+  const k = SIZE / view[2];
+  if (sortLayout.mode === "mass") {
+    sortWells.style("display", "none");
+    const [sx0, sy] = toScreen(sortLayout.x0, sortLayout.yAxis);
+    const [sx1] = toScreen(sortLayout.x1, sortLayout.yAxis);
+    sortOverlay.append("line").attr("class", "sort-axis").attr("x1", sx0).attr("y1", sy).attr("x2", sx1 - 6).attr("y2", sy);
+    sortOverlay.append("polygon").attr("class", "sort-axis-arrow")
+      .attr("points", `${sx1},${sy} ${sx1 - 11},${sy - 5} ${sx1 - 11},${sy + 5}`);
+    sortOverlay.append("text").attr("class", "sort-end").attr("x", sx0).attr("y", sy + 22).attr("text-anchor", "start").text("Lightest");
+    sortOverlay.append("text").attr("class", "sort-weight").attr("x", sx0).attr("y", sy + 42).attr("text-anchor", "start").text(fmtMass(sortLayout.minMass));
+    sortOverlay.append("text").attr("class", "sort-end").attr("x", sx1).attr("y", sy + 22).attr("text-anchor", "end").text("Heaviest");
+    sortOverlay.append("text").attr("class", "sort-weight").attr("x", sx1).attr("y", sy + 42).attr("text-anchor", "end").text(fmtMass(sortLayout.maxMass));
+    return;
+  }
+  if (sortLayout.mode === "island") {
+    const { mainland, island } = sortLayout;
+    sortWells.style("display", null);
+    mainlandWell.style("display", mainland.empty ? "none" : null).attr("cx", mainland.x).attr("cy", mainland.y).attr("r", mainland.r);
+    islandWell.style("display", island.empty ? "none" : null).attr("cx", island.x).attr("cy", island.y).attr("r", island.r);
+
+    const [sxL, syL] = toScreen(mainland.x, mainland.y);
+    const [sxR, syR] = toScreen(island.x, island.y);
+    const topY = Math.max(48, Math.min(syL - mainland.r * k, syR - island.r * k) - 18);
+    const addPile = (x, title, side) => {
+      sortOverlay.append("text").attr("class", "sort-pile-title").attr("x", x).attr("y", topY - 18).text(title);
+      const sub = side.empty ? "0 species" : `${pct(side.stats.rate)} threatened (${side.stats.threat}/${side.stats.living})`;
+      sortOverlay.append("text").attr("class", "sort-pile-stat").attr("x", x).attr("y", topY + 2).text(sub);
+    };
+    addPile(sxL, "Mainland", mainland);
+    addPile(sxR, "Islands only", island);
+  }
+}
 
 function zoomTo(v) {
   view = v;
   const k = SIZE / v[2];
   world.attr("transform", `translate(${SIZE / 2},${SIZE / 2}) scale(${k}) translate(${-v[0]},${-v[1]})`);
   drawLabels();
+  drawSortOverlay();
 }
 
 // Only the level in view gets detail: groups on the zoom path are open containers,
@@ -201,11 +350,17 @@ function zoomTo(v) {
 const live = (d) => d.drawn[2] > 0 || d.r > 0; // not dropped by the trait filter
 function showLevel() {
   const path = new Set(focus.ancestors());
+  const sorted = Boolean(sortLayout && sortLayout.family === focus);
   groupCircles
-    .style("display", (d) => (live(d) && path.has(d.parent) ? null : "none"))
+    .style("display", (d) => {
+      if (sorted && d === focus) return "none";
+      return live(d) && path.has(d.parent) ? null : "none";
+    })
     .classed("solid", (d) => !path.has(d))
     .style("fill", (d) => (path.has(d) || !path.has(d.parent) ? null : shadeOf(d)));
-  leafCircles.style("display", (d) => (live(d) && d.parent === focus ? null : "none"));
+  leafCircles
+    .style("display", (d) => (live(d) && d.parent === focus ? null : "none"))
+    .classed("faded", (d) => !sorted && !matches(d.data.bird));
 }
 
 const isDarkFill = (d) => {
@@ -230,8 +385,9 @@ function drawLabels() {
   const charW = parseFloat(token("--label-char-w", "7.4")) || 7.4;
   const shown = kids.filter((d) => {
     if (called.has(d.data.name)) return false;
+    const [, , r] = targetPos(d);
     const width = Math.max(commonName(d).length, second(d).length * 0.82) * charW;
-    return d.r * k > 32 && width < d.r * k * 1.85;
+    return r * k > 32 && width < r * k * 1.85;
   });
   labelLayer.selectAll("g.label")
     .data(shown, (d) => d.data.name)
@@ -242,7 +398,10 @@ function drawLabels() {
       return g;
     })
     .classed("on-dark", isDarkFill)
-    .attr("transform", (d) => `translate(${toScreen(d.x, d.y)})`)
+    .attr("transform", (d) => {
+      const [x, y] = targetPos(d);
+      return `translate(${toScreen(x, y)})`;
+    })
     .call((g) => g.select(".l1").text((d) => commonName(d)))
     .call((g) => g.select(".l2").text(second));
 }
@@ -288,11 +447,15 @@ function drawNotes() {
   else notesLayer.attr("opacity", 0).transition().duration(300).attr("opacity", 1);
 }
 
-function zoom(target) {
+function zoom(target, nextSort = "pack") {
   if (!target || target === focus || target.data.bird || !target.value) return;
+  const wasSorted = Boolean(sortLayout);
   focus = target;
+  familySort = focus.data.level === "family" ? nextSort : "pack";
   clearSelected();
-  showLevel();
+  computeSortLayout();
+  if (wasSorted || sortLayout) animateLayout();
+  else showLevel();
   moveCamera();
   hideTooltip();
   updateChrome();
@@ -498,8 +661,9 @@ function magnify(leaf, el) {
   const b = leaf.data.bird;
   const x = +el.getAttribute("cx");
   const y = +el.getAttribute("cy");
+  const baseR = leaf.drawn[2] || leaf.r;
   const perUnit = (SIZE / view[2]) * (svg.node().clientWidth / (SIZE + 2 * MARGIN)); // screen px per data unit
-  const R = Math.max(leaf.r * 1.8, 16 / perUnit); // at least 16 px across the radius
+  const R = Math.max(baseR * 1.8, 16 / perUnit); // at least 16 px across the radius
   if (magFor !== leaf) {
     magFor = leaf;
     const m = mag.raise().style("display", null)
@@ -507,7 +671,7 @@ function magnify(leaf, el) {
       .attr("fill", GONE.has(b.status) ? token("--ex-light", "#9a9a9a") : STATUS[b.status].color)
       .attr("stroke-width", 2 / perUnit);
     if (calm.matches) m.interrupt().attr("r", R);
-    else m.attr("r", leaf.r).transition().duration(180).ease(d3.easeBackOut).attr("r", R);
+    else m.attr("r", baseR).transition().duration(180).ease(d3.easeBackOut).attr("r", R);
   }
   return R * perUnit;
 }
@@ -563,7 +727,8 @@ function groupTip(node) {
 // ---------- selected species ----------
 // After its pop-up closes, a ring stays on the species you opened.
 function markSelected(leaf) {
-  selectedRing.style("display", null).attr("cx", leaf.x).attr("cy", leaf.y).attr("r", leaf.r);
+  const [x, y, r] = targetPos(leaf);
+  selectedRing.style("display", null).attr("cx", x).attr("cy", y).attr("r", r);
 }
 function clearSelected() {
   selectedRing.style("display", "none");
@@ -572,8 +737,31 @@ function clearSelected() {
 // ---------- chrome: crumbs, reset button, readout, species list ----------
 const crumbs = document.getElementById("crumbs");
 const resetBtn = document.getElementById("reset");
+const sortTabs = document.getElementById("sort-tabs");
+const sortButtons = sortTabs ? [...sortTabs.querySelectorAll("button[data-sort]")] : [];
 const readout = document.getElementById("readout");
 const list = document.getElementById("species-list");
+
+function setFamilySort(mode) {
+  if (focus.data.level !== "family" || familySort === mode) return;
+  familySort = mode;
+  clearSelected();
+  hideTooltip();
+  computeSortLayout();
+  animateLayout();
+  drawLabels();
+  drawSortOverlay();
+  updateSortTabs();
+  syncUrl();
+}
+sortButtons.forEach((btn) => btn.addEventListener("click", () => setFamilySort(btn.dataset.sort)));
+
+function updateSortTabs() {
+  if (!sortTabs) return;
+  const canSort = focus.data.level === "family" && (focus.children?.filter((c) => c.value > 0).length ?? 0) >= 2;
+  sortTabs.hidden = !canSort;
+  sortButtons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.sort === familySort)));
+}
 
 function updateChrome() {
   crumbs.innerHTML = "";
@@ -592,6 +780,7 @@ function updateChrome() {
     });
   }
   resetBtn.hidden = focus === root;
+  updateSortTabs();
   updateReadout();
   updateList();
 }
@@ -726,9 +915,12 @@ function setFilter(key) {
   repack();
   // If the group in view lost all its matches, step out to the nearest group that kept some.
   while (!focus.value && focus.parent) focus = focus.parent;
+  if (focus.data.level !== "family") familySort = "pack";
+  computeSortLayout();
   animateLayout();
   moveCamera();
   drawLabels();
+  drawSortOverlay();
   updateChrome();
   syncUrl();
 }
@@ -760,12 +952,15 @@ function animateLayout() {
     if (gone) el.setAttribute("stroke-width", r * 0.56);
   };
   for (const sel of [groupCircles, leafCircles]) {
-    sel.filter((d) => !onScreen(d)).each(function (d) { d.drawn = [d.x, d.y, d.r]; put(this, d, d.drawn); });
+    sel.filter((d) => !onScreen(d)).each(function (d) { d.drawn = targetPos(d); put(this, d, d.drawn); });
   }
   const g = groupCircles.filter(onScreen);
   const l = leafCircles.filter(onScreen);
   showLevel();
-  const at = (d, t) => [0, 1, 2].map((i) => d.drawn[i] + ([d.x, d.y, d.r][i] - d.drawn[i]) * t);
+  const at = (d, t) => {
+    const dest = targetPos(d);
+    return [0, 1, 2].map((i) => d.drawn[i] + (dest[i] - d.drawn[i]) * t);
+  };
   let lastT = 0;
   const draw = (t) => {
     lastT = t;
@@ -818,9 +1013,13 @@ jumpFeaturedBtn?.addEventListener("click", () => {
 document.querySelectorAll("[data-jump-family]").forEach((btn) => btn.addEventListener("click", () => {
   const famName = btn.dataset.jumpFamily;
   const filt = btn.dataset.jumpFilter || "all";
+  const nextSort = filt === "island" ? "island" : filt === "heavy" ? "mass" : "pack";
   if (filterKey !== filt) setFilter(filt);
   const fam = groups.find((g) => g.data.level === "family" && g.data.name === famName);
-  if (fam && fam.value) zoom(fam);
+  if (fam && fam.value) {
+    if (focus === fam) setFamilySort(nextSort);
+    else zoom(fam, nextSort);
+  }
 }));
 
 // ---------- legend ----------
@@ -913,13 +1112,15 @@ searchList.addEventListener("click", (e) => {
 });
 searchInput.addEventListener("blur", closeMatches);
 
-// ---------- URL state persistence (?trait=...&group=...) ----------
+// ---------- URL state persistence (?trait=...&group=...&sort=...) ----------
 function syncUrl() {
   const params = new URLSearchParams(location.search);
   if (filterKey === "all") params.delete("trait");
   else params.set("trait", filterKey);
   if (focus === root) params.delete("group");
   else params.set("group", focus.data.name);
+  if (familySort === "pack" || focus.data.level !== "family") params.delete("sort");
+  else params.set("sort", familySort);
   const qs = params.toString();
   const next = location.pathname + (qs ? `?${qs}` : "") + location.hash;
   if (next !== location.pathname + location.search + location.hash) {
@@ -947,6 +1148,22 @@ if (initGroup) {
   if (match) {
     focus = match;
     view = [focus.x, focus.y, focus.r * 2.05];
+  }
+}
+const initSort = initParams.get("sort");
+if (focus.data.level === "family" && (initSort === "mass" || initSort === "island")) {
+  familySort = initSort;
+  computeSortLayout();
+  if (sortLayout) {
+    leafCircles.filter((d) => sortLayout.positions.has(d)).each(function (d) {
+      d.drawn = targetPos(d);
+      const [x, y, r] = d.drawn;
+      const gone = GONE.has(d.data.bird.status);
+      this.setAttribute("cx", x);
+      this.setAttribute("cy", y);
+      this.setAttribute("r", gone ? r * 0.72 : r);
+      if (gone) this.setAttribute("stroke-width", r * 0.56);
+    });
   }
 }
 showLevel();
