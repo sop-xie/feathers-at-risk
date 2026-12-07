@@ -17,6 +17,7 @@
   <script type="module" src="js/story.js"></script>
   <script type="module" src="js/pager.js"></script>
   <script type="module" src="js/cards.js"></script>
+  <script type="module" src="js/egg.js"></script>
 </head>
 <body>
 <main>
@@ -280,6 +281,15 @@
     </p>
   </article>
   </div>
+  <!-- THE EGG (js/egg.js): click it enough times and it hatches into the game (8; the page never says) -->
+  <section class="egg-nest" aria-label="A shoebill egg">
+    <button class="hatch-egg" type="button" aria-label="A shoebill egg. Click it to crack it open"><canvas width="24" height="36"></canvas></button>
+    <p class="egg-status visually-hidden" aria-live="polite"></p>
+  </section>
+  <dialog class="game-dialog" aria-label="Shoebill Swamp">
+    <button class="close" type="button">Close ✕</button>
+    <iframe title="Shoebill Swamp"></iframe>
+  </dialog>
 </main>
 </body>
 </html>

@@ -20,6 +20,7 @@ const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Where the page can stop. Text too tall for the screen gets extra stops, so all of it
 // can be read. On small screens, scroll-padding keeps steps below the pinned chart.
+let gateY = Infinity; // the hand's stop (see turn)
 function findStops() {
   const stops = [];
   const px = (value) => parseFloat(value) || 0;
@@ -28,6 +29,7 @@ function findStops() {
     const inset = padding + px(getComputedStyle(page).scrollMarginTop);
     let y = window.scrollY + page.getBoundingClientRect().top - inset;
     stops.push(y);
+    if (page.id === "choose") gateY = y;
     if (page === pages.at(-1)) break;
     const end = window.scrollY + page.lastElementChild.getBoundingClientRect().bottom + 8 - window.innerHeight;
     while (y < end - 1) {
@@ -59,6 +61,10 @@ function position(time) {
 function turn(stops, dir, time) {
   const y = position(time);
   const next = dir > 0 ? stops.find((s) => s > y + 2) : stops.findLast((s) => s < y - 2);
+  if (dir > 0 && next > gateY + 2 && document.documentElement.classList.contains("must-pick")) { // pick a card first (cards.js)
+    window.dispatchEvent(new Event("pick-first"));
+    return;
+  }
   if (next !== undefined) goTo(next, time);
 }
 // True where the browser should scroll normally: from the top of the atlas section down.

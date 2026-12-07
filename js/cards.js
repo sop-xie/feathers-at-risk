@@ -21,8 +21,8 @@ const LOCAL_PHOTOS = {
   },
   "Aegithalos caudatus": { src: "assets/long-tailed-tit.jpeg", focus: "50% 45%", credit: "" }, // TODO: credit the photographer
 };
-// The first hand, our favourite in the middle; then the rest of POOL, five at a time, in
-// a shuffled order; after that, any living species at random.
+// Every hand is drawn at random from these and POOL (our favourite sits in the middle of the first);
+// once they run out, any living species at random.
 const FIRST = ["Aegithalos caudatus", "Pygoscelis adeliae", FAVOURITE, "Pelecanus occidentalis", "Cacatua galerita"];
 const POOL = [
   "Strigops habroptila", "Fratercula arctica", "Ara macao", "Gymnogyps californianus", "Aptenodytes forsteri",
@@ -35,7 +35,36 @@ const POOL = [
   "Pharomachrus mocinno", "Goura victoria", "Didunculus strigirostris", "Tyto alba", "Falco peregrinus",
   "Eudyptes chrysocome", "Fregata magnificens", "Corvus corax", "Cygnus olor", "Bucorvus leadbeateri",
 ];
-const HEARTS = { LC: 5, NT: 4, VU: 3, EN: 2, CR: 1 }; // the status as hearts left
+const RARITY = { LC: "Common", NT: "Uncommon", VU: "Rare", EN: "Super rare", CR: "Ultra rare" }; // the rarer the bird, the rarer the card
+const HP = { LC: 100, NT: 85, VU: 70, EN: 50, CR: 30 }; // the status as hit points
+// 8 x 8 pixel icons ("#" = a pixel), drawn in the card's ink. Habitats share icons by look.
+const ICONS = {
+  LC: ["..####..", ".######.", "########", "########", "########", "########", ".######.", "..####.."], // rarity marks, one per status
+  NT: ["...##...", "..####..", ".######.", "########", "########", ".######.", "..####..", "...##..."],
+  VU: ["...##...", "...##...", "########", ".######.", "..####..", ".######.", ".##..##.", "##....##"],
+  EN: ["...##...", "...##...", "..####..", "########", "########", "..####..", "...##...", "...##..."],
+  CR: ["#..##..#", "##.##.##", "########", "########", "########", ".######.", "........", "########"],
+  weight: ["....kkkk....", "...k....k...", "...k....k...", "..kkkkkkkk..", ".kSSSSSSSSk.", "kSswSSSSSSSk", "kSsSSSSSSSSk", "kSSSSSSSSSSk", "kSSSSSSSSSSk", ".kSSSSSSSSk.", "..kkkkkkkk..", "............"],
+  tree: ["....kkkk....", "..kkgglgkk..", ".kggllgggk..", ".kgllggggkk.", "kgggggggggk.", "kgggglggggk.", ".kgggggggk..", "..kkktkkk...", "....ktk.....", "....ktk.....", "...kttk.....", "..llllllll.."],
+  bush: ["............", "............", "...kkk.kkk..", "..kgllkglgk.", ".kglggggggk.", "kggggpgggglk", "kgpgggggpggk", "kggggggggggk", ".kggggggggk.", "..kkkkkkkk..", "...t....t...", ".llllllllll."],
+  grass: [".........yy.", "........yyyy", ".........yy.", "............", "..l.....l...", "..l..l..l.l.", ".gl..l.gl.l.", ".gl.gl.gl.lg", "lgllglgglglg", "gggggggggggg", "ssssssssssss", "SSSSSSSSSSSS"],
+  reeds: ["..t......t..", "..t...t..t..", "..g...t..g..", "..g...g..g..", ".gg..gg..gg.", ".g...g...g..", "bbgbbgbbbgbb", "bcbbbbbcbbbb", "bbbbcbbbbbcb", "bbbbbbbbbbbb", "bbcbbbbbcbbb", "............"],
+  waves: ["........yy..", ".......yyyy.", "........yy..", "............", "..ww.....ww.", ".wccw...wccw", "wcbbcw.wcbbc", "cbbbbcwcbbbb", "bbbbbbcbbbbb", "bbcbbbbbbcbb", "bbbbbbbbbbbb", "bbbbbcbbbbbb"],
+  rock: ["............", "....kk......", "...ksSk.....", "..ksssSk....", "..kssssSkk..", ".ksswsssSSk.", ".kswssssssSk", "ksssssssssSk", "kssssSsssssk", "kkkkkkkkkkkk", "............", "............"],
+  cactus: [".....kk...yy", "....kglk..yy", "....kglk....", ".kk.kggk.kk.", "kgk.kglk.kgk", "kgkkkggkkkgk", ".kggggggggk.", "..kkkglkkk..", "....kggk....", "....kglk....", "ssssssssssss", "sSsssSsssSss"],
+  egg: ["..kk..", ".kwok.", "kwoook", "kooook", "koooek", "kooeek", ".keek.", "..kk.."],
+  house: [".....kk.....", "....krrk....", "...krrrrk...", "..krrrrrrk..", ".krrrrrrrrk.", "kkkkkkkkkkkk", ".kssssssssk.", ".ksccssccsk.", ".ksccssccsk.", ".ksssttsssk.", ".ksssttsssk.", "llllllllllll"],
+};
+const HABITAT_ICON = { Forest: "tree", Woodland: "tree", Bamboo: "tree", Shrub: "bush", Grassland: "grass", Savanna: "grass", Plains: "grass",
+  Wetland: "reeds", Riparian: "reeds", Coastal: "waves", Sea: "waves", Rocky: "rock", Desert: "cactus", Artificial: "house" };
+const PAL = { k: "var(--ink-2)", g: "#5d8e52", l: "#9cc47e", t: "#7a5a36", b: "#3f78b5", c: "#a9d3f0", s: "#c9ad7c", S: "#8a7250", y: "#e8b84a", w: "#ffffff", r: "#c8553d", p: "#f6a6b2", o: "#fbf5da", e: "#ddd0a0" };
+const icon = (name, cls = "stat-icon") => { // "#" takes the CSS fill; other letters are colours from PAL
+  const rows = ICONS[name]; if (!rows) return "";
+  const paths = {};
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== ".") paths[ch] = (paths[ch] || "") + `M${x} ${y}h1v1h-1z`; }));
+  return `<svg class="${cls}" viewBox="0 0 ${rows[0].length} ${rows.length}" aria-hidden="true" shape-rendering="crispEdges">${
+    Object.entries(paths).map(([ch, d]) => `<path d="${d}"${ch === "#" ? "" : ` style="fill:${PAL[ch]}"`}/>`).join("")}</svg>`; };
+const EGG = icon("egg", "egg-art");
 const STATUS_NAMES = { LC: "Least concern", NT: "Near threatened", VU: "Vulnerable", EN: "Endangered", CR: "Critically endangered" };
 const MAX_EGGS = 16; // a card shows at most this many eggs, then a "+"
 const PHOTO_MAX = 800; // photos are kept at most this many pixels across
@@ -67,7 +96,7 @@ async function start() {
     };
   };
   // Who's dealt next.
-  const queue = d3.shuffler(d3.randomLcg(11))(POOL.filter((s) => bySci.has(s)).slice());
+  const queue = d3.shuffle([...FIRST.filter((s) => s !== FAVOURITE), ...POOL].filter((s) => bySci.has(s))); // a new order every visit
   const shown = new Set();
   const randomBird = d3.randomInt(living.length);
   function nextFive() {
@@ -135,6 +164,7 @@ async function start() {
   }
   function fill(card, b) {
     card.dataset.sci = b.sci;
+    card.dataset.rarity = b.status; // sets its foil (cards.css)
     card.style.setProperty("--status", `var(--${b.status.toLowerCase()})`);
     card.style.setProperty("--name-len", Math.max(10, b.name.length));
     const type = b.alone ? "The only one in its family" : `${b.familyName ?? b.family} family`;
@@ -143,12 +173,12 @@ async function start() {
       <div class="card-float"><div class="card-spin">
         <div class="card-face front">
           <div class="card-art"><canvas class="backdrop"></canvas><canvas class="main"></canvas><span class="card-none">No photo found</span></div>
-          <div class="card-top"><span class="card-name">${esc(b.name)}</span>${hearts(b.status)}</div>
+          <div class="card-top"><span class="card-name">${esc(b.name)}</span>${hp(b.status)}</div>
           <div class="card-type">${esc(type)}</div>
           <dl class="card-stats">
-            <div><dt>Status</dt><dd>${STATUS_NAMES[b.status]}</dd></div>
-            <div><dt>Weight</dt><dd>${b.mass > 0 ? fmtMass(b.mass) : "?"}</dd></div>
-            <div><dt>Habitat</dt><dd>${esc(b.habitat || "?")}</dd></div>
+            <div class="status-row">${icon(b.status)}<dt>${RARITY[b.status]}</dt><dd>${STATUS_NAMES[b.status]}</dd></div>
+            <div>${icon("weight")}<dt>Weight</dt><dd>${b.mass > 0 ? fmtMass(b.mass) : "?"}</dd></div>
+            <div>${icon(HABITAT_ICON[b.habitat])}<dt>Habitat</dt><dd>${esc(b.habitat || "?")}</dd></div>
             <div class="eggs-row"><dt>Eggs</dt><dd>${eggs(b.eggs)}</dd></div>
           </dl>
           <p class="card-latin">${esc(b.sci)}</p>
@@ -164,21 +194,19 @@ async function start() {
     el.innerHTML = esc(theName(b)).replace(/^The /, "The <br>");
     el.style.setProperty("--len", Math.max(6, longest(b.name)));
   };
-  // Status as health: five hearts for least concern, down to one for critically endangered.
-  function hearts(status) {
-    const left = HEARTS[status];
-    const label = `${STATUS_NAMES[status]}: ${left} of 5 hearts`;
-    return `<span class="card-hearts" role="img" aria-label="${label}" title="${label}">${
-      Array.from({ length: 5 }, (_, k) => `<i class="heart${k < left ? " full" : ""}"></i>`).join("")}</span>`;
+  // Status as hit points: 100 for least concern, down to 30 for critically endangered.
+  function hp(status) {
+    const label = `${STATUS_NAMES[status]}: ${HP[status]} HP`;
+    return `<span class="card-hp" role="img" aria-label="${label}" title="${label}"><small>HP</small>${HP[status]}</span>`;
   }
-  // Clutch size as a row of little eggs: the usual number solid, the rest of the range faded.
+  // Clutch size as a row of little pixel eggs: the usual number solid, the rest of the range faded.
   function eggs(range) {
     if (!range) return "?";
     const [lo, hi] = range;
     const shown = Math.min(hi, MAX_EGGS);
     const label = lo === hi ? `${lo} egg${lo > 1 ? "s" : ""}` : `${lo} to ${hi} eggs`;
     return `<span class="eggs${shown > 10 ? " many" : ""}" role="img" aria-label="${label}" title="${label}">${
-      Array.from({ length: shown }, (_, k) => `<i class="egg${k >= lo ? " maybe" : ""}"></i>`).join("")
+      Array.from({ length: shown }, (_, k) => `<i class="egg${k >= lo ? " maybe" : ""}">${EGG}</i>`).join("")
     }${hi > MAX_EGGS ? "<b>+</b>" : ""}</span>`;
   }
   // The family line stays on one line: shrink it if this font runs wide (CSS: --fit).
@@ -226,7 +254,9 @@ async function start() {
     markPicked();
     fitHand();
   }
-  deal(FIRST.filter((s) => bySci.has(s)));
+  const first = queue.splice(0, 4); // four random birds, our favourite in the middle
+  first.splice(2, 0, FAVOURITE);
+  deal(first);
   document.fonts?.ready.then(fitHand); // measure again with the pixel font in
 
   const docTop = (el) => el.getBoundingClientRect().top + window.scrollY;
@@ -434,14 +464,17 @@ async function start() {
   }
 
   // "More birds please": the hand turns face down, and five new cards turn up.
+  // "More birds please": the hand is swept off to the right, a deck drops in above, and five new
+  // cards are dealt from it one by one, flipping face up as they land.
   $(".more", chooseLayer).addEventListener("click", async () => {
     if (dealing) return;
     dealing = true;
-    const list = nextFive();
-    const flip = (el, from, to, delay) => el.animate(
-      [{ transform: `rotateY(${from}deg)` }, { transform: `rotateY(${to}deg)` }],
-      { duration: calm.matches ? 1 : 320, delay: calm.matches ? 0 : delay, easing: "ease-in", fill: "forwards" }).finished;
-    await Promise.all(cards.map((btn, k) => flip($(".card-spin", btn), 0, 90, k * 60)));
+    const list = nextFive(), slow = !calm.matches;
+    const photosIn = Promise.race([Promise.all(list.map((sci) => photoOf(bird(sci)))), new Promise((r) => setTimeout(r, 1500))]); // so cards don't land blank
+    let floats = cards.map((btn) => $(".card-float", btn));
+    if (slow) await Promise.all(floats.map((el, k) => el.animate(
+      [{ transform: "none" }, { transform: `translate(${window.innerWidth}px, -8%) rotate(28deg)` }],
+      { duration: 460, delay: (floats.length - 1 - k) * 50, easing: "cubic-bezier(.55, 0, .9, .45)", fill: "forwards" }).finished));
     list.forEach((sci, k) => {
       const card = $(".bird-card", cards[k]);
       fill(card, bird(sci));
@@ -450,8 +483,27 @@ async function start() {
     });
     markPicked();
     fitHand();
-    await Promise.all(cards.map((btn, k) => flip($(".card-spin", btn), -90, 0, k * 70)));
-    cards.forEach((btn) => $(".card-spin", btn).getAnimations().forEach((a) => a.cancel()));
+    if (slow) {
+      cards.forEach((btn) => btn.classList.add("away")); // hidden until dealt
+      floats = cards.map((btn) => $(".card-float", btn)); // fill() made new ones
+      await photosIn;
+      const h = hand.getBoundingClientRect(), cw = cards[0].offsetWidth, ch = cards[0].offsetHeight;
+      const deck = Object.assign(document.createElement("div"), { className: "deal-deck", innerHTML: "<i></i>".repeat(5) });
+      Object.assign(deck.style, { width: `${cw}px`, height: `${ch}px`, left: `${h.left + h.width / 2 - cw / 2}px`, top: `${Math.max(8, h.top - ch * .8)}px` });
+      document.body.append(deck);
+      await deck.animate([{ opacity: 0, transform: "translateY(-40px) scale(.9)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .9, .3, 1.2)" }).finished;
+      const d = deck.getBoundingClientRect(), layers = [...deck.children].reverse();
+      await Promise.all(cards.map((btn, k) => {
+        const r = btn.getBoundingClientRect(), dx = d.left + d.width / 2 - (r.left + r.width / 2), dy = d.top + d.height / 2 - (r.top + r.height / 2);
+        const timing = { duration: 560, delay: 120 + k * 130, fill: "backwards" };
+        setTimeout(() => { layers[k]?.remove(); btn.classList.remove("away"); }, timing.delay); // the deck thins as it deals
+        return Promise.all([
+          floats[k].animate([{ transform: `translate(${dx}px, ${dy}px) rotate(${-8 + k * 4}deg)` }, { transform: "none" }], { ...timing, easing: "cubic-bezier(.2, .8, .25, 1)" }).finished,
+          $(".card-spin", btn).animate([{ transform: "rotateY(180deg)" }, { transform: "rotateY(180deg)", offset: .4 }, { transform: "rotateY(0deg)" }], { ...timing, easing: "ease-in-out" }).finished,
+        ]);
+      }));
+      deck.remove();
+    }
     dealing = false;
     onScroll();
   });
@@ -506,6 +558,7 @@ async function start() {
     const { b, from, card } = open;
     if (confirmed) {
       picked = b.sci;
+      document.documentElement.classList.remove("must-pick");
       markPicked();
       showName(b, false);
       window.dispatchEvent(new CustomEvent("feature-bird", { detail: b.sci }));
@@ -526,7 +579,60 @@ async function start() {
       from.closest(".hand-card")?.focus({ preventScroll: true });
     }
   }
+  // The hand is a gate: until a card is confirmed, nothing scrolls past it (pager.js reads
+  // html.must-pick for the wheel and keys; this catches touch and the scrollbar). A link
+  // into the atlas, such as "Skip to the atlas", opens the gate and the story keeps our favourite.
+  const html = document.documentElement;
+  if (!location.hash) html.classList.add("must-pick");
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link && document.getElementById(decodeURIComponent(link.hash.slice(1)))?.closest(".explore")) html.classList.remove("must-pick");
+  }, true);
+  window.addEventListener("scroll", () => {
+    if (html.classList.contains("must-pick") && window.scrollY > stopOf(choose) + 2) {
+      window.scrollTo({ top: stopOf(choose), behavior: "instant" });
+      window.dispatchEvent(new Event("pick-first"));
+    }
+  }, { passive: true });
+  // Scrolling at the gate: a nudge of the hand and a short note, so it's clear why the page won't move.
+  const hint = Object.assign(document.createElement("p"), { className: "pick-hint", textContent: "▲ Pick a card first to keep going" });
+  hint.setAttribute("role", "status");
+  chooseLayer.append(hint);
+  let hintAt = 0;
+  window.addEventListener("pick-first", () => {
+    const now = performance.now();
+    if (now - hintAt < 700) return; // one nudge per flick
+    hintAt = now;
+    hint.classList.remove("on"); void hint.offsetWidth; hint.classList.add("on");
+    if (!calm.matches) hand.animate([{ translate: "0 0" }, { translate: "0 -14px" }, { translate: "0 3px" }, { translate: "0 0" }], { duration: 420, easing: "ease-out" });
+  });
   $(".yes", screen).addEventListener("click", () => closeAcquired(true));
   $(".no", screen).addEventListener("click", () => closeAcquired(false));
   window.addEventListener("keydown", (event) => { if (open && event.key === "Escape") closeAcquired(false); });
+  // The picked card can be looked at from any angle: drag to tilt it or spin it round to its back;
+  // let go and it springs back to face you.
+  screenSlot.title = "Drag to turn the card";
+  screenSlot.addEventListener("pointerdown", (event) => {
+    if (!open || !open.card.classList.contains("resting")) return;
+    event.preventDefault(); // a drag, not a text selection
+    const spin = $(".card-spin", open.card), x0 = event.clientX, y0 = event.clientY, stop = new AbortController();
+    let rx = 0, ry = 0;
+    spin.getAnimations().forEach((a) => a.cancel());
+    screenSlot.setPointerCapture(event.pointerId);
+    screenSlot.classList.add("turning");
+    screenSlot.addEventListener("pointermove", (e) => {
+      ry = (e.clientX - x0) * 0.6;
+      rx = Math.max(-70, Math.min(70, -(e.clientY - y0) * 0.5));
+      spin.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    }, { signal: stop.signal });
+    const up = () => {
+      stop.abort();
+      screenSlot.classList.remove("turning");
+      const home = ((ry % 360) + 540) % 360 - 180; // the same angle, the short way back
+      spin.style.transform = "";
+      if (!calm.matches) spin.animate([{ transform: `rotateX(${rx}deg) rotateY(${home}deg)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, 1.4, .5, 1)" });
+    };
+    screenSlot.addEventListener("pointerup", up, { signal: stop.signal });
+    screenSlot.addEventListener("pointercancel", up, { signal: stop.signal });
+  });
 }
