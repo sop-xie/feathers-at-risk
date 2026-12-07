@@ -106,7 +106,9 @@ a { color: var(--ink); }
 .takeaway h2 { font-size: clamp(20px, 2.8vw, 40px); line-height: 1.35; text-wrap: balance; text-shadow: .08em .08em 0 var(--mid); }
 /* the answer, big and bold; then the invitation, smaller and quieter, set apart */
 .takeaway p { font-size: clamp(16px, 1.4vw, 20px); line-height: 1.5; color: var(--ink-2); }
-.takeaway p.both { margin-bottom: clamp(32px, 6vh, 64px); font-size: clamp(26px, 3vw, 44px); font-weight: 700; line-height: 1.25; color: var(--ink); }
+.takeaway p.both { font-size: clamp(24px, 2.8vw, 40px); font-weight: 400; line-height: 1.25; color: var(--ink); max-width: 22em; }
+/* the atlas invitation gets its own screen, so it can be bigger (same color as before) */
+.takeaway p.to-atlas { font-size: clamp(20px, 2.2vw, 32px); line-height: 1.45; max-width: 26em; }
 /* wider than the body text and centered, so the question fits on one or two lines */
 .takeaway { max-width: 1100px; align-items: center; text-align: center; }
 .takeaway p { max-width: 30em; margin-inline: auto; }
@@ -235,6 +237,14 @@ circle.leaf.faded { opacity: .32; }
 .sort-pile-title { font-family: var(--pixel); font-size: 11px; font-weight: 400; fill: var(--ink); }
 .sort-pile-stat { font-size: 19px; fill: var(--ink-2); }
 #chart .mag { stroke: var(--ink); filter: none; }
+/* The atlas's light shade is a step closer to the screen than the story's boxes, so its
+   panels, buttons and open family circles don't glare. (The circles themselves are
+   pixelated and toned down in atlas.js: see PIXEL_PX.) */
+.explore { --hi: #d6e1aa; --hi-lit: #dfe8b6; }
+.explore .atlas-info, .explore .atlas-body .legend { box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 var(--hi-lit); }
+.explore .pills button:hover, .explore .reset:hover, .explore .search input:hover, .explore .jump-btn:hover { background: var(--hi-lit); }
+/* status swatches match the toned-down circles (same as PIXEL_SATURATE in atlas.js) */
+.explore .dot { filter: saturate(.75); }
 .tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }
 .tooltip .t-thumb { border: 2px solid var(--ink); background: var(--paper-2); }
 .tooltip .t-name { font-size: 20px; font-weight: 400; color: var(--ink); }

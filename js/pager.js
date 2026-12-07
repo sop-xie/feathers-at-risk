@@ -15,13 +15,15 @@ const TURN_MS = 200;     // shortest time between page turns; raise it to slow r
 const MIN_PX = 4;        // ignore smaller nudges (one slow mouse-wheel click can be just 4px)
 const MIN_AGAIN_PX = 10; // the same, for a new flick with no pause before it
 
-const pages = [...document.querySelectorAll(".title-page, .deck-page, .step, .takeaway, .explore")]; // .explore is last
+const pages = [...document.querySelectorAll(".title-page, .deck-page, .step, .take-page, .explore")]; // .explore is last
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Where the page can stop. Text too tall for the screen gets extra stops, so all of it
 // can be read. On small screens, scroll-padding keeps steps below the pinned chart.
 let gateY = Infinity; // the hand's stop (see turn)
+let quizzes = [];     // { y, el }: quiz pages' stops (see turn)
 function findStops() {
+  quizzes = [];
   const stops = [];
   const px = (value) => parseFloat(value) || 0;
   const padding = px(getComputedStyle(document.documentElement).scrollPaddingTop);
@@ -30,6 +32,7 @@ function findStops() {
     let y = window.scrollY + page.getBoundingClientRect().top - inset;
     stops.push(y);
     if (page.id === "choose") gateY = y;
+    if (page.matches(".quiz")) quizzes.push({ y, el: page });
     if (page === pages.at(-1)) break;
     const end = window.scrollY + page.lastElementChild.getBoundingClientRect().bottom + 8 - window.innerHeight;
     while (y < end - 1) {
@@ -63,6 +66,13 @@ function turn(stops, dir, time) {
   const next = dir > 0 ? stops.find((s) => s > y + 2) : stops.findLast((s) => s < y - 2);
   if (dir > 0 && next > gateY + 2 && document.documentElement.classList.contains("must-pick")) { // pick a card first (cards.js)
     window.dispatchEvent(new Event("pick-first"));
+    return;
+  }
+  // An unanswered quiz: the first scroll on shows its answer, and the page stays (story.js).
+  const quiz = dir > 0 && quizzes.find((q) => Math.abs(q.y - y) <= 2 && !q.el.classList.contains("revealed"));
+  if (quiz) {
+    quiz.el.dispatchEvent(new Event("quiz-reveal"));
+    turnedAt = time;
     return;
   }
   if (next !== undefined) goTo(next, time);

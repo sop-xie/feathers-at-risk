@@ -22,8 +22,9 @@ const LOCAL_PHOTOS = {
   },
   "Aegithalos caudatus": { src: "assets/long-tailed-tit.jpeg", focus: "50% 45%", credit: "" }, // TODO: credit the photographer
 };
-// Every hand is drawn at random from these and POOL (our favourite sits in the middle of the first);
-// once they run out, any living species at random.
+// Every hand is drawn at random from these, POOL and AT_RISK (our favourite sits in the middle of
+// the first); once they run out, any living species at random. Hands lean toward threatened
+// birds on purpose: see THREATENED_PER_HAND.
 const FIRST = ["Aegithalos caudatus", "Pygoscelis adeliae", FAVOURITE, "Pelecanus occidentalis", "Cacatua galerita"];
 const POOL = [
   "Strigops habroptila", "Fratercula arctica", "Ara macao", "Gymnogyps californianus", "Aptenodytes forsteri",
@@ -36,6 +37,20 @@ const POOL = [
   "Pharomachrus mocinno", "Goura victoria", "Didunculus strigirostris", "Tyto alba", "Falco peregrinus",
   "Eudyptes chrysocome", "Fregata magnificens", "Corvus corax", "Cygnus olor", "Bucorvus leadbeateri",
 ];
+// More well-known threatened birds (Vulnerable, Endangered or Critically Endangered), so the
+// threatened share of each hand lasts through many "more birds please".
+const AT_RISK = [
+  "Calidris pygmaea", "Geronticus eremita", "Haliaeetus pelagicus", "Rhinoplax vigil", "Himantopus novaezelandiae",
+  "Porphyrio hochstetteri", "Grus japonensis", "Vanellus gregarius", "Cacatua haematuropygia", "Megadyptes antipodes",
+  "Neophron percnopterus", "Gyps rueppelli", "Ara glaucogularis", "Anodorhynchus leari", "Ardeotis nigriceps",
+  "Hydrornis gurneyi", "Falco punctatus", "Nesoenas mayeri", "Podiceps gallardoi", "Leucogeranus leucogeranus",
+  "Diomedea exulans", "Spheniscus mendiculus", "Amazona vittata", "Torgos tracheliotos", "Balearica regulorum",
+  "Platalea minor", "Nipponia nippon", "Lathamus discolor", "Anthochaera phrygia", "Aratinga solstitialis",
+];
+// Only about 1 in 8 bird species is threatened, but each hand of five shows this many, so
+// readers meet the birds the story is about. Among them, the worse off come up more often.
+const THREATENED_PER_HAND = 3;
+const RISK_WEIGHT = { VU: 1, EN: 1.5, CR: 2 };
 const RARITY = { LC: "Common", NT: "Uncommon", VU: "Rare", EN: "Super rare", CR: "Ultra rare" }; // the rarer the bird, the rarer the card
 const HP = { LC: 100, NT: 85, VU: 70, EN: 50, CR: 30 }; // the status as hit points
 // 8 x 8 pixel icons ("#" = a pixel), drawn in the card's ink. Habitats share icons by look.
@@ -97,17 +112,30 @@ async function start() {
     };
   };
   // Who's dealt next.
-  const queue = d3.shuffle([...FIRST.filter((s) => s !== FAVOURITE), ...POOL].filter((s) => bySci.has(s))); // a new order every visit
+  // Two piles, in a new order every visit: threatened birds (shuffled with the worse off
+  // nearer the top) and the rest. Each hand takes from both.
+  const isAtRisk = (sci) => bySci.get(sci).status in RISK_WEIGHT;
+  const listed = [...new Set([...FIRST, ...POOL, ...AT_RISK])].filter((s) => s !== FAVOURITE && bySci.has(s));
+  const weightedShuffle = (list, weight) => list.map((s) => [Math.random() ** (1 / weight(s)), s]).sort((a, b) => b[0] - a[0]).map((d) => d[1]);
+  const atRiskPile = weightedShuffle(listed.filter(isAtRisk), (s) => RISK_WEIGHT[bySci.get(s).status]);
+  const safePile = d3.shuffle(listed.filter((s) => !isAtRisk(s)));
+  // once a pile runs out: any living species of that kind
+  const anyAtRisk = living.filter((d) => isAtRisk(d.sci)).map((d) => d.sci);
+  const anySafe = living.filter((d) => !isAtRisk(d.sci)).map((d) => d.sci);
   const shown = new Set();
-  const randomBird = d3.randomInt(living.length);
-  function nextFive() {
+  function dealHand(atRisk, safe) {
     const out = [];
-    while (out.length < 5) {
-      const sci = queue.length ? queue.shift() : living[randomBird()].sci;
-      if (!shown.has(sci) && !out.includes(sci)) out.push(sci);
-    }
-    return out;
+    const take = (pile, backup) => {
+      let sci;
+      do sci = pile.length ? pile.shift() : backup[Math.floor(Math.random() * backup.length)];
+      while (shown.has(sci) || out.includes(sci));
+      out.push(sci);
+    };
+    for (let k = 0; k < atRisk; k++) take(atRiskPile, anyAtRisk);
+    for (let k = 0; k < safe; k++) take(safePile, anySafe);
+    return d3.shuffle(out);
   }
+  const nextFive = () => dealHand(THREATENED_PER_HAND, 5 - THREATENED_PER_HAND);
 
   // ---------- photos ----------
   // Each species' photo (at most PHOTO_MAX across), with its credit. Fetched once per species.
@@ -258,7 +286,9 @@ async function start() {
     markPicked();
     fitHand();
   }
-  const first = queue.splice(0, 4); // four random birds, our favourite in the middle
+  // Four birds around our favourite (itself threatened), so the first hand has the same mix.
+  const firstAtRisk = THREATENED_PER_HAND - (isAtRisk(FAVOURITE) ? 1 : 0);
+  const first = dealHand(firstAtRisk, 4 - firstAtRisk);
   first.splice(2, 0, FAVOURITE);
   deal(first);
   document.fonts?.ready.then(fitHand); // measure again with the pixel font in
@@ -386,6 +416,7 @@ async function start() {
       landed = resting;
       if (bobAt && bobAt !== "none" && !calm.matches) $(".card-float", flyer).animate([{ translate: bobAt }, { translate: "0 0" }], { duration: 300, easing: "ease-out" });
       revealStage.classList.toggle("landed", resting);
+      revealLayer.classList.toggle("landed", resting); // (shows the scroll cue after a moment)
     }
     // The two layers: the big card's page fades out, the hand's fades in. The other cards
     // come first, as if they'd been there all along; the words follow.

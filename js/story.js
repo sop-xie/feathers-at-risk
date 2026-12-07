@@ -1096,6 +1096,7 @@ function makeStory(section) {
     const layer = notes.append("g");
     scene.notes?.(layer);
     const total = MOVE_MS + STAGGER_MS;
+    busyUntil(move ? total + 350 : 0); // the dots, then the labels fading in
     if (!move) {
       oldBack = null;
       frame(total);
@@ -1359,6 +1360,7 @@ function makeStory(section) {
     at(2300, () => spot.classList.add("s3"));
     at(2800, flyFamilies);
     at(3900, () => spot.classList.add("s5"));
+    busyUntil(3900 + 500);
   }
   // Starts each big circle over its faded twin in the grid, then lets it glide into place.
   function flyFamilies() {
@@ -1423,6 +1425,7 @@ function makeStory(section) {
     at(0, "p1");
     at(move, "p2");
     at(rest, "p3");
+    busyUntil(rest + 500);
     return chart;
   }
 
@@ -1521,6 +1524,34 @@ function makeStory(section) {
     window.scrollTo({ top: section.offsetTop, behavior: calm.matches ? "instant" : "smooth" });
   });
 
+  // ---------- "Scroll ↓", once a page's animations are done ----------
+  // Like the title page's cue: it shows CUE_MS after the current page's last animation ends
+  // (and after the last scroll), so readers know it's finished and there's more below.
+  // Pages with their own ▼ (.page-arrow) don't need it. Scrolling hides it again.
+  const CUE_MS = 1000;
+  const cue = Object.assign(document.createElement("p"), { className: "cue story-cue", innerHTML: 'Scroll <span aria-hidden="true">↓</span>' });
+  document.body.append(cue);
+  let quietAt = 0;   // when the current page's animations end (performance.now() time)
+  let cueTimer = null;
+  let lastScroll = 0; // the page counts as still once it has stopped moving
+  function busySince() { quietAt = performance.now(); placeCue(); }
+  function busyUntil(ms) { quietAt = Math.max(quietAt, performance.now() + ms); placeCue(); }
+  function placeCue() {
+    cue.classList.remove("on");
+    clearTimeout(cueTimer);
+    cueTimer = setTimeout(showCue, Math.max(quietAt, lastScroll) + CUE_MS - performance.now());
+  }
+  function showCue() {
+    const page = steps.find((el) => el.classList.contains("active"));
+    const html = document.documentElement.classList;
+    if (!page || page.querySelector(".page-arrow") || html.contains("pf-lock") || html.contains("gliding")) return;
+    const r = page.getBoundingClientRect(); // only while that page is what's on screen
+    if (r.top > window.innerHeight * 0.5 || r.bottom < window.innerHeight * 0.5) return;
+    cue.style.left = `${r.left + r.width / 2}px`; // under the page's own words, clear of the chart
+    cue.classList.add("on");
+  }
+  window.addEventListener("scroll", () => { lastScroll = performance.now(); placeCue(); }, { passive: true });
+
   // ---------- scrolling & resizing ----------
   // A step takes over when it crosses a line: just past the middle of the screen, or,
   // on small screens, in the middle of the text area under the pinned chart.
@@ -1532,6 +1563,7 @@ function makeStory(section) {
         if (!entry.isIntersecting) continue;
         if (document.documentElement.classList.contains("gliding")) continue; // flying past on the way to the atlas
         steps.forEach((step) => step.classList.toggle("active", step === entry.target));
+        busySince(); // a new page: its own animations decide when the cue shows
         if (spot) (entry.target === spot ? spotlightPlay : spotlightReset)();
         headlineReset();
         const next = opening(entry.target.dataset.scene);
@@ -1544,6 +1576,7 @@ function makeStory(section) {
         if (wait) pendingGo = setTimeout(() => go(next), wait);
         else go(next);
         then.forEach(([name, ms]) => headTimers.push(setTimeout(() => go(name), wait + +ms)));
+        busyUntil(wait + (then.length ? +then.at(-1)[1] : 0) + MOVE_MS + STAGGER_MS + 350);
       }
     }, { rootMargin: small.matches ? "-80% 0px -19% 0px" : "-60% 0px -39% 0px" });
     steps.forEach((step) => watcher.observe(step));
@@ -1599,12 +1632,56 @@ function makeStory(section) {
 
 document.querySelectorAll(".story").forEach(makeStory);
 
-// The takeaway's highlights sweep in once their paragraph is on screen (CSS: .takeaway.in-view).
+// The takeaway, one stop at a time on a pinned screen (CSS): the question (.asking), then the
+// answer (.answered), then the atlas invitation (.inviting). Each comes only when the reader
+// scrolls to its stop.
 document.querySelectorAll(".takeaway").forEach((el) => {
-  const para = el.querySelector("mark")?.closest("p");
-  if (!para) return;
+  const stops = [["takeaway-q", "asking"], ["takeaway-a", "answered"], ["takeaway-b", "inviting"]]
+    .map(([id, cls]) => [document.getElementById(id), cls]);
+  if (stops.some(([marker]) => !marker)) return;
   el.classList.add("ready");
-  new IntersectionObserver(([entry]) => el.classList.toggle("in-view", entry.isIntersecting), { threshold: 0.9 }).observe(para);
+  for (const [marker, cls] of stops) {
+    new IntersectionObserver(([entry]) => el.classList.toggle(cls, entry.intersectionRatio > 0.5), { threshold: [0, 0.5, 1] }).observe(marker);
+  }
+});
+
+// ---------- the quizzes: family or trait? ----------
+// One guess each. The right choice gets a check; a wrong pick a cross; then the explanation.
+// Scrolling on without answering shows the answer in place first (pager.js sends
+// "quiz-reveal"; on touch screens, the scroll listener below does the same).
+document.querySelectorAll(".step.quiz").forEach((step) => {
+  const answer = step.dataset.answer;
+  const buttons = [...step.querySelectorAll(".quiz-choice")];
+  const verdict = step.querySelector(".quiz-verdict");
+  function reveal(pick) {
+    if (step.classList.contains("revealed")) return;
+    step.classList.add("revealed");
+    for (const b of buttons) {
+      b.disabled = true;
+      b.classList.toggle("right", b.dataset.pick === answer);
+      b.classList.toggle("wrong", b.dataset.pick === pick && pick !== answer);
+      b.setAttribute("aria-pressed", b.dataset.pick === pick);
+    }
+    verdict.textContent = pick == null ? "" : pick === answer ? "✓ Nice!" : "✗ Not quite!";
+    step.classList.toggle("got-it", pick === answer);
+    step.classList.toggle("missed", pick != null && pick !== answer);
+  }
+  buttons.forEach((b) => b.addEventListener("click", () => reveal(b.dataset.pick)));
+  step.addEventListener("quiz-reveal", () => reveal(null));
+  // Touch screens scroll on their own (scroll-snap, no pager.js): swiping on from an
+  // unanswered quiz comes back to it, with the answer showing.
+  const stopOf = () => window.scrollY + step.getBoundingClientRect().top
+    - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)
+    - (parseFloat(getComputedStyle(step).scrollMarginTop) || 0);
+  window.addEventListener("scroll", () => {
+    if (step.classList.contains("revealed") || !step.classList.contains("active")) return;
+    if (document.documentElement.classList.contains("gliding")) return;
+    const y = stopOf();
+    if (window.scrollY > y + 4 && window.scrollY < y + window.innerHeight * 0.7) {
+      window.scrollTo({ top: y, behavior: "instant" });
+      reveal(null);
+    }
+  }, { passive: true });
 });
 
 // A link to one species (#sp=...) opens its profile over the atlas, so start there.

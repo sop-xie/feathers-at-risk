@@ -28,6 +28,9 @@
 .cue { position: absolute; bottom: 28px; margin: 0; font-family: var(--sans); font-size: 15px; font-weight: 600; }
 .cue span { display: inline-block; margin-left: 4px; animation: nudge 1.8s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translateY(5px); } }
+/* the same cue on story pages, once their animations are done (story.js: showCue) */
+.story-cue { position: fixed; left: 50%; bottom: 22px; z-index: 40; translate: -50% 0; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.story-cue.on { opacity: 1; transition: opacity .6s; }
 
 /* Text scrolls on the left; the chart stays pinned on the right. */
 .story {
@@ -168,8 +171,8 @@ main { overflow-x: clip; } /* the enlarged chart can be wider than the screen */
 }
 .takeaway:not(.ready) > .page-arrow { animation: blink 1.1s steps(1) infinite; }
 .takeaway > .page-arrow:hover, .takeaway > .page-arrow:focus-visible { color: var(--cr); animation: none; }
-.takeaway.ready > .page-arrow { opacity: 0; transition: opacity .6s; }
-.takeaway.ready.in-view > .page-arrow { opacity: 1; transition-delay: 2.8s; animation: blink 1.1s steps(1) 3.4s infinite; }
+.takeaway.ready > .page-arrow { opacity: 0; pointer-events: none; transition: opacity .6s; }
+.takeaway.ready.inviting > .page-arrow { opacity: 1; pointer-events: auto; transition-delay: 1.5s; animation: blink 1.1s steps(1) 2.1s infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .story.ready .step.big-question > * { opacity: 0; transform: translateY(18px); transition: opacity .5s, transform .5s; }
 .story.ready .step.big-question.active > * { opacity: 1; transform: none; transition-duration: .7s; }
@@ -281,6 +284,76 @@ main { overflow-x: clip; } /* the enlarged chart can be wider than the screen */
 .story-stage svg .arrow { fill: none; stroke: #8a877f; stroke-width: 1.5; }
 .story-stage svg .weight { font-size: 20px; }
 .story-stage svg .glow-label { fill: var(--en); }
+/* ---------- the quizzes: family or trait? (story.js) ---------- */
+/* Set like the earlier "family or traits?" page: big red words, a small "or" between, and a
+   game menu's blinking ▶ next to the one you're pointing at. */
+.step.quiz { padding-top: calc(72px + 16vh); }
+.step.quiz h2 { max-width: 20em; font-size: clamp(22px, 3vw, 46px); }
+.quiz-choices { display: flex; align-items: flex-end; justify-content: center; gap: clamp(22px, 7vw, 120px); margin: 10px 0 clamp(26px, 5vh, 48px); }
+.quiz-choices .or { margin-bottom: .55em; font-family: var(--pixel); font-size: clamp(13px, 1.2vw, 18px); color: var(--ink-2); }
+.quiz-choice {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px;
+  border: 0; background: none; color: var(--cr); cursor: pointer; outline: none;
+  font-family: var(--pixel); font-size: clamp(22px, 3.4vw, 50px); line-height: 1.05;
+  text-shadow: .08em .08em 0 var(--mid);
+  transition: transform .15s, color .3s, opacity .4s, text-shadow .3s;
+}
+.quiz-choice small { font-family: var(--sans); font-size: clamp(14px, 1.15vw, 17px); color: var(--ink-2); text-shadow: none; }
+.quiz-choice .word { position: relative; }
+/* the menu arrow, and the check or cross after answering */
+.quiz-choice .word::before {
+  content: "▶"; position: absolute; right: calc(100% + .35em); top: 50%; translate: 0 -50%;
+  font-size: .45em; color: currentColor; text-shadow: none; opacity: 0;
+}
+/* before answering: both arrows blink, so it's clear they can be picked; pointing at one holds its arrow still */
+.quiz-choice:not(:disabled) .word::before { opacity: 1; animation: blink 1s steps(1) infinite; }
+.quiz-choice:not(:disabled):hover .word::before, .quiz-choice:not(:disabled):focus-visible .word::before { animation: none; }
+.quiz-choice:not(:disabled):hover, .quiz-choice:not(:disabled):focus-visible { color: #b3261e; transform: translateY(-3px); }
+.quiz-choice:focus-visible .word { outline: 3px dashed var(--ink); outline-offset: 8px; }
+.quiz-choice[aria-pressed="true"] .word::before { opacity: 1; } /* stays on your pick */
+.quiz-choice .word::after { position: absolute; left: calc(100% + .3em); top: 50%; translate: 0 -50%; font-size: .55em; text-shadow: none; }
+.quiz-choice:disabled { cursor: default; }
+/* after: the right one turns glowing green with a check; a wrong pick keeps its red, with a
+   cross and a shake; the other fades */
+.quiz-choice.right { color: #4f8a2a; text-shadow: .08em .08em 0 var(--mid), 0 0 18px rgba(120, 190, 60, .55); }
+.quiz-choice.right .word::after { content: "✓"; color: #4f8a2a; }
+.quiz-choice.right .word::before { color: #4f8a2a; }
+.quiz-choice.wrong { color: #c8261e; animation: quiz-shake .4s; }
+.quiz-choice.wrong .word::after { content: "✗"; color: #e3342f; }
+.quiz-choice:disabled:not(.right):not(.wrong) { opacity: .3; }
+.quiz.revealed .quiz-choices .or { opacity: .4; }
+@keyframes quiz-shake { 25% { translate: -6px 0; } 50% { translate: 5px 0; } 75% { translate: -3px 0; } }
+/* "POP QUIZ!": pops up big as the page arrives, then swells and fades behind the question,
+   which comes in a beat later than on the other big pages. Not again once answered. */
+.story.ready .step.quiz > .pop-quiz {
+  position: absolute; top: 50%; left: 50%; z-index: 2; margin: 0; max-width: none; pointer-events: none; white-space: nowrap;
+  font-family: var(--pixel); font-size: clamp(44px, 9vw, 140px); line-height: 1; color: #f4c542;
+  text-shadow: .05em .05em 0 var(--ink), -.02em -.02em 0 var(--ink), .02em -.02em 0 var(--ink), -.02em .02em 0 var(--ink), .1em .1em 0 #c8432b;
+  opacity: 0; transform: translate(-50%, -50%) rotate(-4deg); transition: none;
+}
+.story.ready .step.quiz > .pop-quiz.again { font-size: clamp(26px, 8.4vw, 104px); } /* longer, so a bit smaller */
+.story.ready .step.quiz.active:not(.revealed) > .pop-quiz { animation: pop-quiz 1.4s ease-out both; }
+@keyframes pop-quiz {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(.3); }
+  14% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg) scale(1.12); }
+  24% { transform: translate(-50%, -50%) rotate(-4deg) scale(1); }
+  62% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg) scale(1.04); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(1.7); }
+}
+.story.ready .step.quiz.active:not(.revealed) > :nth-child(1) { transition-delay: 1s; }
+.story.ready .step.quiz.active:not(.revealed) > :nth-child(2) { transition-delay: 1.3s; }
+.story.ready .step.quiz.active:not(.revealed) > :nth-child(3) { transition-delay: 1.55s; }
+@media (prefers-reduced-motion: reduce) { .story.ready .step.quiz > .pop-quiz { display: none; } }
+
+/* the verdict and the explanation: their room is kept, so nothing jumps when they show */
+.quiz-answer > * { visibility: hidden; opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s, visibility 0s .5s; }
+.quiz.revealed .quiz-answer > * { visibility: visible; opacity: 1; transform: none; transition: opacity .6s, transform .6s, visibility 0s; }
+.quiz.revealed .quiz-answer > .result { transition-delay: .25s; }
+.quiz-verdict { min-height: 1.3em; margin: 0 0 10px; font-family: var(--pixel); font-size: clamp(16px, 1.5vw, 22px); }
+.quiz.got-it .quiz-verdict { color: var(--lc); text-shadow: 0 0 10px rgba(120, 170, 60, .5); }
+.quiz.missed .quiz-verdict { color: #e3342f; text-shadow: 0 0 8px rgba(227, 52, 47, .45); }
+.step.quiz .quiz-answer .result { margin: 0 auto; }
+@media (prefers-reduced-motion: reduce) { .quiz-choice.wrong, .quiz-choice .word::before { animation: none !important; } }
 .step.big-question h2.one-line { max-width: none; white-space: nowrap; font-size: clamp(min(20px, 4.4vw), 2.8vw, 40px); }
 .step.big-question .result { max-width: 22em; font-size: clamp(22px, 2.4vw, 34px); line-height: 1.35; color: var(--ink); }
 .story-stage svg .fam-title { font-size: 28px; font-weight: 700; fill: var(--ink); }
@@ -296,26 +369,35 @@ main { overflow-x: clip; } /* the enlarged chart can be wider than the screen */
 .story-stage svg .average { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 4 4; }
 
 /* The takeaway fills one screen, like a story step. */
-/* The question and the answer share one spot: the question shows first, then sinks into
-   the background as the answer rises over it. */
-.takeaway { display: grid; place-items: center; align-content: center; min-height: 100vh; min-height: 100svh; margin-top: 0; }
+/* Three lines share one spot, one per scroll: the question; then the answer rises over it as
+   it sinks into the background; then the atlas invitation rises over the answer the same way.
+   Three screens tall, with the screen pinned (sticky), so the page doesn't seem to move. */
+.takeaway-wrap { position: relative; height: 300vh; height: 300svh; }
+.take-page { position: absolute; left: 0; right: 0; height: 100vh; height: 100svh; pointer-events: none; }
+#takeaway-q { top: 0; }
+#takeaway-a { top: 100vh; top: 100svh; }
+#takeaway-b { top: 200vh; top: 200svh; }
+.takeaway { position: sticky; top: 0; display: grid; place-items: center; align-content: center; min-height: 100vh; min-height: 100svh; margin-top: 0; }
 .takeaway > * { grid-area: 1 / 1; }
-.takeaway h2 { margin: 0; opacity: .02; transform: scale(1.3); }
-.takeaway-text { position: relative; }
-.takeaway.ready h2 { opacity: 1; transform: none; transition: opacity 1s ease, transform 1.4s cubic-bezier(.3, 0, .2, 1); }
-.takeaway.ready.in-view h2 { opacity: .02; transform: scale(1.3); transition-delay: 1.3s; }
-.takeaway.ready .takeaway-text { opacity: 0; transform: translateY(28px); transition: opacity .8s ease, transform .8s ease; }
-.takeaway.ready.in-view .takeaway-text { opacity: 1; transform: none; transition-delay: 2s; }
-.takeaway mark {
-  padding: 0 .12em; border-radius: 3px; color: inherit;
-  background: linear-gradient(rgba(96, 160, 214, .22), rgba(96, 160, 214, .22)) no-repeat 0 0 / 100% 100%;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+.takeaway p { margin: 0; }
+/* each line: hidden below until its stop; then up front; then sunk into the background */
+.takeaway.ready > h2, .takeaway.ready > p:not(.cue) { transition: opacity .9s ease, transform 1.2s cubic-bezier(.3, 0, .2, 1); }
+.takeaway.ready > .both, .takeaway.ready > .to-atlas { opacity: 0; transform: translateY(28px); }
+.takeaway.ready.answered > .both, .takeaway.ready.inviting > .to-atlas { opacity: 1; transform: none; transition-delay: .7s; }
+.takeaway.ready.answered > h2, .takeaway.ready.inviting > h2, .takeaway.ready.inviting > .both { opacity: .02; transform: scale(1.3); transition-delay: 0s; }
+/* "It's both": bolder and bigger, with a glint sweeping across it now and then, like the cards' shine */
+.shine-word {
+  display: inline-block; font-size: 1.3em; font-weight: 800;
+  background: linear-gradient(110deg, var(--ink) 34%, #fff 45%, #fff3b0 52%, #fff 56%, var(--ink) 66%) 130% 0 / 300% 100% no-repeat, var(--ink);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: var(--ink);
+  filter: drop-shadow(.05em .05em 0 var(--mid));
 }
-/* story.js adds .ready, then .in-view while the takeaway is on screen: the highlights
-   sweep in one after the other, and reset when it leaves. */
-.takeaway.ready mark { background-size: 0% 100%; transition: background-size .9s cubic-bezier(.65, 0, .35, 1); }
-.takeaway.ready.in-view mark { background-size: 100% 100%; transition-delay: 2.7s; }
-.takeaway.ready.in-view mark:nth-of-type(2) { transition-delay: 1.3s; }
+.takeaway.ready.answered .shine-word { animation: word-glint 2.8s ease-in-out 1.5s infinite; }
+@keyframes word-glint { 0% { background-position: 130% 0, 0 0; } 55%, 100% { background-position: -30% 0, 0 0; } }
+/* "Scroll ↓" under the question and the answer, if the reader waits there a moment */
+.take-cue { left: 50%; translate: -50% 0; grid-area: auto; opacity: 0; transition: opacity .2s; }
+.takeaway.ready.asking .take-cue, .takeaway.ready.answered .take-cue { opacity: 1; transition: opacity .6s 1.5s; }
+.takeaway.ready.answered .take-cue { transition-delay: 2.5s; }
 
 /* The atlas lead-in, after the story */
 .lead-in { max-width: 1180px; margin: 0 auto; } /* lines up with the atlas below it */
@@ -329,8 +411,8 @@ main { overflow-x: clip; } /* the enlarged chart can be wider than the screen */
 :root { --pin: 0px; }
 html { scroll-snap-type: y mandatory; scroll-padding-top: var(--pin); }
 html.gliding { scroll-snap-type: none; } /* while a link glides to the atlas (pager.js) */
-.title-page, .step, .takeaway, .explore { scroll-snap-align: start; scroll-snap-stop: always; }
-.title-page, .step.big-question, .step.spotlight, .step.chapter, .takeaway, .atlas { scroll-margin-top: calc(0px - var(--pin)); }
+.title-page, .step, .take-page, .explore { scroll-snap-align: start; scroll-snap-stop: always; }
+.title-page, .step.big-question, .step.spotlight, .step.chapter, .take-page, .atlas { scroll-margin-top: calc(0px - var(--pin)); }
 .explore, .lead-in { scroll-margin-top: calc(24px - var(--pin)); }
 /* .explore reaches the very end of the page (past main's padding), and its last pixel is
    a stop too. Otherwise some browsers jump back to the top of .explore at the bottom. */
@@ -352,6 +434,6 @@ html.gliding { scroll-snap-type: none; } /* while a link glides to the atlas (pa
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story.ready .step, .story.ready .step.big-question > *, .story.ready .step mark, .takeaway.ready mark, .takeaway.ready > *, .story-stage, .facts { transition: none !important; }
-  .cue span, .story-stage svg .verdict.glow, .page-arrow { animation: none !important; }
+  .story.ready .step, .story.ready .step.big-question > *, .story.ready .step mark, .takeaway.ready > *, .story-stage, .facts { transition: none !important; }
+  .cue span, .story-stage svg .verdict.glow, .page-arrow, .shine-word { animation: none !important; }
 }

@@ -33,7 +33,6 @@
     </div>
     <!-- The shoebill. As you scroll down, cards.js spins this picture into its card on the next page. -->
     <div class="title-art" aria-hidden="true"><canvas></canvas></div>
-    <p class="cue">Scroll <span aria-hidden="true">↓</span></p>
   </header>
 
   <!-- THE BIRD CARDS (js/cards.js). Two pages on one pinned screen: our favourite bird's
@@ -55,6 +54,8 @@
         </div>
         <h2 class="acq-name">The <br>Shoebill</h2>
       </div>
+      <!-- shows if the reader stays on this page a moment (cards.css: .deck-cue) -->
+      <p class="cue deck-cue">Scroll <span aria-hidden="true">↓</span></p>
     </div>
     <div class="deck-layer choose">
       <h2 class="choose-title">As much as we want you to like the shoebill as well, you can choose another bird to follow, I guess:</h2>
@@ -135,10 +136,10 @@
       <!-- No box, just the headline (story.js: headline-first). data-still: it doesn't start
            big in the middle; the chart forms right away. -->
       <div class="step headline-first" data-scene="mass" data-still>
-        <h2>Here’s a trait at higher risk: <span class="hl">bigger size</span>.</h2>
+        <h2>Here’s a trait: <span class="hl">bigger size</span> = higher risk</h2>
         <details class="aside">
           <summary>Why are some pixels bigger than others?</summary>
-          <p>Every column is stretched to the same height, so the columns show the <b>proportion</b> of species that are threatened, not how many species there are. A smaller group has fewer species to fill its column, so each pixel is bigger. The height of the bright part, up to the black line, is the share threatened.</p>
+          <p>Every column is stretched to the same height, so the columns show the <b>proportion</b> of species that are threatened, not how many species there are.</p>
         </details>
       </div>
       <!-- The prediction, the answer, and one family formed lightest to heaviest. -->
@@ -153,13 +154,24 @@
         <h2 class="long">To prove the pigeons &amp; doves weren’t cherry-picked, we ran the same test on all the families.</h2>
       </div>
       <!-- The result, full screen, with the two groups faded behind it. -->
-      <div class="step big-question" data-scene="testBack">
-        <h2 class="one-line">What does this mean?</h2>
-        <p class="result">Big birds likely aren’t in danger because they’re big… it’s more about the family they belong to.</p>
+      <!-- A quiz: family or trait? Answering marks it right or wrong and shows why. Readers
+           don't have to answer: scrolling on first shows the answer in place (story.js, pager.js). -->
+      <div class="step big-question quiz" data-scene="testBack" data-answer="family">
+        <h2>So, why are big birds in more danger?</h2>
+        <div class="quiz-choices" role="group" aria-label="Your guess">
+          <button type="button" class="quiz-choice" data-pick="family"><small>it’s the</small> <span class="word">family</span></button>
+          <span class="or" aria-hidden="true">or</span>
+          <button type="button" class="quiz-choice" data-pick="trait"><small>it’s the</small> <span class="word">trait</span></button>
+        </div>
+        <div class="quiz-answer">
+          <p class="quiz-verdict" aria-live="polite"></p>
+          <p class="result">Big birds likely aren’t in danger because they’re big… it’s more about the family they belong to.</p>
+        </div>
+        <p class="pop-quiz" aria-hidden="true">POP QUIZ!</p>
       </div>
       <!-- ISLANDS: the same steps as for size. -->
       <div class="step headline-first" data-scene="island" data-still>
-        <h2>Here’s another trait at higher risk: <span class="hl">island breeding</span>.</h2>
+        <h2>Here’s another trait: <span class="hl">island breeding</span> = higher risk</h2>
       </div>
       <div class="step headline-first" data-scene="pigeonIslands" data-still>
         <h2 class="long longer">If islands were the danger, the pigeons &amp; doves that breed only on islands would be threatened more often than their relatives.</h2>
@@ -168,25 +180,43 @@
       <div class="step headline-first top" data-scene="isleAll" data-still data-then="isleGlow:1500,isleSplit:2300">
         <h2 class="long">So we ran the island test on all the families, too.</h2>
       </div>
-      <div class="step big-question" data-scene="isleBack">
-        <h2 class="one-line">This means…</h2>
-        <p class="result">Unlike size, island breeding is threatened even within families… the trait itself matters.</p>
+      <!-- A quiz: family or trait? Answering marks it right or wrong and shows why. Readers
+           don't have to answer: scrolling on first shows the answer in place (story.js, pager.js). -->
+      <div class="step big-question quiz" data-scene="isleBack" data-answer="trait">
+        <h2>So, why are island birds in more danger?</h2>
+        <div class="quiz-choices" role="group" aria-label="Your guess">
+          <button type="button" class="quiz-choice" data-pick="family"><small>it’s the</small> <span class="word">family</span></button>
+          <span class="or" aria-hidden="true">or</span>
+          <button type="button" class="quiz-choice" data-pick="trait"><small>it’s the</small> <span class="word">trait</span></button>
+        </div>
+        <div class="quiz-answer">
+          <p class="quiz-verdict" aria-live="polite"></p>
+          <p class="result">Unlike size, island breeding is threatened even within families… the trait itself matters.</p>
+        </div>
+        <p class="pop-quiz again" aria-hidden="true">POP QUIZ AGAIN!</p>
       </div>
     </div>
   </section>
 
-  <!-- PART 2 · THE TAKEAWAY, which leads into the atlas -->
+  <!-- PART 2 · THE TAKEAWAY, which leads into the atlas. Three stops on one pinned screen
+       (like the bird cards): the question; one scroll later, the answer rises over it; one
+       more, the atlas invitation rises over the answer. The page stays put the whole time.
+       The .take-page markers are where the page stops (pager.js). -->
+  <section class="takeaway-wrap">
+  <div class="take-page" id="takeaway-q"><i></i></div>
+  <div class="take-page" id="takeaway-a"><i></i></div>
+  <div class="take-page" id="takeaway-b"><i></i></div>
   <article class="body takeaway">
     <h2>So, is it the family or the traits?</h2>
-    <div class="takeaway-text">
-      <p class="both"><mark>It’s both</mark>, so one simple chart can’t settle it.</p>
-      <p>
-        So, we built an interactive atlas for you! Let your imagination run wild: pick a
-        trait, peek into bird families, or learn more about a niche bird species.
-      </p>
-    </div>
+    <p class="both"><b class="shine-word">It’s both</b>, so one simple chart can’t settle it.</p>
+    <p class="to-atlas">
+      So, we built an interactive atlas for you! Let your imagination run wild: pick a
+      trait, peek into bird families, or learn more about a niche bird species.
+    </p>
     <a class="page-arrow" href="#atlas-intro" aria-label="Scroll down to the atlas">▼</a>
+    <p class="cue take-cue">Scroll <span aria-hidden="true">↓</span></p>
   </article>
+  </section>
 
   <!-- PART 3 · THE ATLAS (js/atlas.js).
        Above here, each scroll moves one page (js/pager.js). In .explore, it scrolls normally. -->
