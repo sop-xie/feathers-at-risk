@@ -18,6 +18,7 @@ const STATUS = {
 const LIVING = new Set(["LC", "NT", "VU", "EN", "CR"]);
 const THREAT = new Set(["VU", "EN", "CR"]);
 const GONE = new Set(["EW", "EX"]);
+const HEARTS = { LC: 5, NT: 4, VU: 3, EN: 2, CR: 1, EW: 0, EX: 0 };
 const W = 900;
 const H = 600;
 
@@ -85,10 +86,20 @@ function stepRelative(delta) {
 
 $("#pf-prev").addEventListener("click", () => stepRelative(-1));
 $("#pf-next").addEventListener("click", () => stepRelative(1));
+let lastFocused = null;
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 document.addEventListener("keydown", (e) => {
   if (el.hidden) return;
   if (e.key === "ArrowLeft") { e.preventDefault(); stepRelative(-1); }
   else if (e.key === "ArrowRight") { e.preventDefault(); stepRelative(1); }
+  else if (e.key === "Tab") {
+    const nodes = [...el.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 });
 $(".pf-close").addEventListener("click", () => onBack());
 // A click on the dimmed backdrop (outside the dialog) closes it too.
@@ -100,6 +111,8 @@ export function closeProfile() {
   if (el.hidden) return;
   el.hidden = true;
   document.documentElement.classList.remove("pf-lock");
+  if (lastFocused && document.contains(lastFocused)) lastFocused.focus({ preventScroll: true });
+  lastFocused = null;
 }
 
 // Grow the dialog out of the dot that was clicked (or the screen center).
@@ -129,8 +142,11 @@ export function openProfile(ctx, back) {
   const threat = living.filter((r) => THREAT.has(r.status)).length;
   const rate = living.length ? threat / living.length : 0;
 
+  const nHearts = HEARTS[b.status] ?? 0;
+  const hearts = `<div class="pf-hearts" aria-hidden="true">${Array.from({ length: 5 }, (_, i) =>
+    `<i class="pf-heart${i < nHearts ? " full" : ""}"></i>`).join("")}</div>`;
   $(".pf-status").innerHTML = `<span class="big ${dotClass(b.status)}" style="background:${STATUS[b.status].color}"></span>
-    <div>${STATUS[b.status].name}${b.possiblyExtinct ? "<small>flagged as possibly extinct</small>" : ""}</div>`;
+    <div>${STATUS[b.status].name}${b.possiblyExtinct ? "<small>flagged as possibly extinct</small>" : ""}${hearts}</div>`;
 
   let box = `Its family, <b>${esc(familyName)}</b>
     <strong>${pct(rate)} threatened</strong>${num(threat)} of ${num(living.length)} living species, vs ${pct(allRate)} of all birds.`;
@@ -160,6 +176,7 @@ export function openProfile(ctx, back) {
   $(".pf-name").textContent = b.name;
   $(".pf-sci").textContent = b.sci;
   const wasOpen = !el.hidden;
+  if (!wasOpen) lastFocused = document.activeElement;
   el.hidden = false;
   el.scrollTop = 0;
   document.documentElement.classList.add("pf-lock");

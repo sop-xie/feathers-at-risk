@@ -194,8 +194,8 @@
     <p class="kicker">Explore the atlas</p>
     <h2>Now it’s your turn.</h2>
     <p class="dek">
-      Each circle below is a family of birds, colored by the percent of endangered
-      birds there are. Click on the circles to keep zooming in.
+      Each circle below is an order of birds, shaded by the share of its species that are
+      threatened. Click a circle to zoom into its families, then into individual species.
     </p>
   </header>
 
@@ -215,6 +215,12 @@
         <button type="button" data-filter="heavy" aria-pressed="false">Over 1 kg</button>
         <button type="button" data-filter="flightless" aria-pressed="false">Flightless</button>
       </div>
+      <div class="jumps" role="group" aria-label="Guided shortcuts">
+        <span class="jumps-label">Try exploring:</span>
+        <button type="button" class="jump-btn jump-mine" id="jump-featured">Your bird: Shoebill</button>
+        <button type="button" class="jump-btn" data-jump-family="Columbidae" data-jump-filter="island">Pigeons &amp; doves · Islands</button>
+        <button type="button" class="jump-btn" data-jump-family="Anatidae" data-jump-filter="heavy">Ducks &amp; geese · Over 1 kg</button>
+      </div>
     </div>
 
     <!-- The chart, with a side panel: what's in view, then the color keys. -->
@@ -225,11 +231,13 @@
     </div>
     <div class="legend" id="legend" aria-label="Color key"></div>
     <div class="stage">
-      <nav class="crumbs" id="crumbs" aria-label="Zoom level"></nav>
-      <button type="button" class="reset" id="reset" hidden>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        All birds
-      </button>
+      <div class="stage-bar">
+        <nav class="crumbs" id="crumbs" aria-label="Zoom level"></nav>
+        <button type="button" class="reset" id="reset" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          All birds
+        </button>
+      </div>
       <svg id="chart" role="img" aria-label="Bird orders as circles shaded by share of species threatened; zooming in reveals families, then species colored by IUCN status"></svg>
       <div class="tooltip" id="tooltip" hidden></div>
     </div>

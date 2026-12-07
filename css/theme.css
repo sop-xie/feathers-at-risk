@@ -11,7 +11,7 @@
   --mid: #7d9a4b;
   --ink: #10230f;
   --ink-2: #2f4a26;
-  --muted: #4b6638;
+  --muted: #3a542a;
   --rule: #9fb070;
 
   /* Red List status: safe species blend into the screen, threatened ones pop */
@@ -33,6 +33,7 @@
   --ex-light: #6b6b55;
   --dot-shape: square;
   --faded: .6;  /* the safe dots stay visible on the green screen */
+  --label-char-w: 8.6; /* VT323 17px in-circle label width heuristic */
   --hero-pixels: 280;  /* the shoebill: 280 pixels across (was 160; higher = sharper) */
   --hero-levels: 10;   /* in its own colors, 10 levels per channel (was 6) */
   --hero-align: right; /* on the bird's page: smaller, on the right, beside its stat box */
@@ -55,7 +56,8 @@ body {
 a { color: var(--ink); }
 
 /* a box with stepped pixel corners */
-.px-box, .step .note, .step .key, .tooltip, .search-list, .pf-dialog, .statline {
+.px-box, .step .note, .step .key, .tooltip, .search-list, .pf-dialog, .statline,
+.atlas-info, .atlas-body .legend {
   background: var(--hi);
   border: 4px solid var(--ink);
   box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 #f3f7e2;
@@ -66,7 +68,7 @@ a { color: var(--ink); }
 /* ---------- headings: the arcade font, sized by hand (it's twice as wide) ---------- */
 .title-page h1, .hero-step .bird-name, .step h2, .lead-in h2, .takeaway h2, .body h2, .kicker,
 .step.chapter h2, .step.big-question h2, .step.big-question .choices, .step.spotlight h2, .pf-name, .cue, .legend .key-title,
-.legend .group-label, .cmp-title, .pf-k, .search-tag, .reset, .pills-label {
+.legend .group-label, .cmp-title, .pf-k, .search-tag, .reset, .pills-label, .jumps-label {
   font-family: var(--pixel); font-size-adjust: none; font-weight: 400; letter-spacing: 0;
 }
 .title-page h1 { font-size: clamp(28px, 4.2vw, 62px); line-height: 1.25; text-shadow: .08em .08em 0 var(--mid); }
@@ -175,40 +177,53 @@ a { color: var(--ink); }
 /* ---------- atlas ---------- */
 .dek { color: var(--ink-2); }
 .readout, .legend, .compare, .source { color: var(--ink-2); }
-.legend .key-title { font-size: 10px; line-height: 1.6; color: var(--ink); }
-.legend .group-label { font-size: 8px; }
+.atlas-info, .atlas-body .legend { padding: 16px 18px; }
+.atlas-body .legend { border-top: 4px solid var(--ink); }
+.legend .key-title { font-size: 10.5px; line-height: 1.6; color: var(--ink); }
+.legend .group-label { font-family: var(--sans); font-size: 16px; letter-spacing: .06em; }
 .legend .group { border-color: var(--ink) !important; }
 .legend .ramp { border-radius: 0; box-shadow: 0 0 0 2px var(--ink); image-rendering: pixelated; }
-.atlas-body .legend { border-top: 3px dashed var(--rule); }
-.cmp-title { font-size: 9px; line-height: 1.6; }
-.cmp-track { background: var(--paper-2); }
+.legend .ramp-avg { background: var(--ink); width: 3px; }
+.cmp-title { font-size: 10px; line-height: 1.6; }
+.cmp-track { background: var(--paper-2); box-shadow: inset 0 0 0 2px var(--ink-2); }
 .cmp-fill { background: var(--mid); border-radius: 0; }
-.pills-label { font-size: 9px; }
-.pills button, .reset, .search input, .crumbs {
+.cmp-avg { width: 2px; opacity: .9; }
+.cmp-base { font-size: 15px; color: var(--ink-2); }
+.pills-label, .jumps-label { font-size: 10px; color: var(--ink-2); }
+.pills button, .reset, .search input, .crumbs, .jump-btn {
   font-family: var(--sans); color: var(--ink); background: var(--hi);
   border: 3px solid var(--ink); border-radius: 0; box-shadow: 3px 3px 0 var(--ink-2);
 }
 .pills button { font-size: 17px; padding: 4px 12px; }
-.pills button:hover, .reset:hover, .search input:hover { background: #f3f7e2; }
+.jump-btn { font-size: 17px; padding: 3px 11px; border-style: dashed; background: var(--paper-2); box-shadow: 2px 2px 0 var(--ink-2); }
+.jump-btn.jump-mine { border-style: solid; border-color: var(--cr); color: var(--cr); background: var(--hi); }
+.pills button:hover, .reset:hover, .search input:hover, .jump-btn:hover { background: #f3f7e2; border-style: solid; color: var(--ink); }
+.jump-btn.jump-mine:hover { color: var(--cr); }
 .pills button[aria-pressed="true"] { background: var(--ink); color: var(--hi); border-color: var(--ink); }
 .reset { font-size: 10px; padding: 7px 10px; }
 .search input { font-size: 18px; padding-block: 6px; }
-.search input:focus { box-shadow: 3px 3px 0 var(--ink-2), 0 0 0 3px var(--mid); }
+.search input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 3px 3px 0 var(--ink-2); }
+.search input:focus:not(:focus-visible) { box-shadow: 3px 3px 0 var(--ink-2), 0 0 0 3px var(--mid); }
 .search-list { padding: 6px; }
 .search-list li[aria-selected="true"] { background: var(--ink); color: var(--hi); }
 .search-list li[aria-selected="true"] b, .search-list li[aria-selected="true"] small { color: var(--hi); }
-.search-tag { font-size: 7px; background: var(--paper-2); border-radius: 0; }
-.crumbs { font-size: 17px; padding: 3px 10px; }
-.crumbs button { color: var(--ink-2); text-decoration-color: var(--ink-2); }
+.search-tag { font-family: var(--sans); font-size: 15px; letter-spacing: .04em; background: var(--paper-2); border-radius: 0; padding: 1px 6px; }
+.crumbs { font-size: 17px; padding: 4px 12px; }
+.crumbs button { color: var(--ink-2); text-decoration-color: var(--ink-2); border-radius: 0; }
+.crumbs-hint { color: var(--ink-2); }
 
 circle.order { fill: var(--paper-2); stroke: var(--rule); }
 circle.family { fill: var(--hi); stroke: var(--rule); }
 circle.group.solid { stroke: var(--paper); }
 circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
-.labels text, .notes text { font-size-adjust: none; stroke: var(--paper); }
+circle.leaf.faded { opacity: .32; }
+.labels text, .notes text { font-size-adjust: none; stroke: var(--hi); }
 .labels .l1 { font-size: 17px; font-weight: 400; }
 .labels .l2 { font-size: 15px; }
-.notes text { font-size: 17px; }
+.labels g.on-dark text { stroke: var(--ink); stroke-width: 4px; }
+.labels g.on-dark .l1 { fill: var(--hi); }
+.labels g.on-dark .l2 { fill: var(--paper); }
+.notes text { font-size: 17px; stroke: var(--paper); }
 .notes tspan.b { font-weight: 400; fill: var(--ink); }
 #chart .mag { stroke: var(--ink); filter: none; }
 .tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }
@@ -216,6 +231,9 @@ circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
 .tooltip .t-latin { color: var(--muted); }
 .mix span { border-radius: 0 !important; }
 .species-list { border-top: 3px dashed var(--rule); font-size: 17px; }
+.species-list .sp-btn { border-radius: 0; }
+.species-list .sp-btn:hover { background: var(--hi); }
+.species-list .dot { border-radius: 0 !important; }
 .link-button { font-family: var(--sans); font-size: 19px; color: var(--cr); }
 
 /* ---------- species profile ---------- */
@@ -223,12 +241,20 @@ circle.leaf.nt { stroke: rgba(16, 35, 15, .25); }
 .pf-dialog { border-width: 4px; }
 .pf-panel, .pf-foot { background: var(--paper); }
 .pf-box { background: var(--hi); box-shadow: 0 0 0 2px var(--ink-2); }
-.pf-k { font-size: 9px; line-height: 1.6; color: var(--ink-2); }
+.pf-k { font-size: 10px; line-height: 1.6; color: var(--ink-2); }
 .pf-status { font-weight: 400; }
 .pf-status small, .pf-sci, .pf-src, .pf-facts dt { color: var(--ink-2); }
 .pf-name { font-size: clamp(20px, 3vw, 36px); line-height: 1.3; }
-.pf-close, .pf-zoom button { background: var(--hi); border: 3px solid var(--ink); border-radius: 0; color: var(--ink); }
-.pf-img img, .pf-img .none { background: var(--paper-2); image-rendering: auto; }
+.pf-close, .pf-zoom button, .pf-nav-btn {
+  background: var(--hi); border: 3px solid var(--ink); border-radius: 0; color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink-2);
+}
+.pf-close:hover, .pf-zoom button:hover, .pf-nav-btn:hover { background: #f3f7e2; border-color: var(--ink); }
+.pf-close:focus-visible, .pf-zoom button:focus-visible, .pf-nav-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pf-nav-btn { font-family: var(--sans); font-size: 18px; font-weight: 400; padding: 4px 12px; }
+.pf-nav-pos { font-size: 17px; font-weight: 400; color: var(--ink-2); }
+.pf-hearts { display: flex; filter: drop-shadow(1.5px 1.5px 0 var(--ink)); }
+.pf-img, .pf-img img, .pf-img .none { background: var(--paper-2); image-rendering: auto; }
 .pf-land { fill: var(--paper-2); }
 .pf-borders { stroke: var(--hi); }
 

@@ -5,6 +5,8 @@ import { openProfile, closeProfile, profileOpen } from "./profile.js";
 // ---------- constants ----------
 const SIZE = 800;   // the pack is laid out in an 800 x 800 square
 const MARGIN = 200; // extra width on each side for annotations
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const dur = (ms) => (calm.matches ? 0 : ms);
 // Colors come from CSS custom properties (style.css, and theme.css when it's loaded).
 const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const STATUS = {
@@ -29,14 +31,36 @@ const FILTERS = {
   flightless: { label: "flightless birds", test: (b) => b.flightless === 1 },
 };
 
-// Callouts on the opening view: [order, lines(stats, share of all species)].
+// Callouts on the root view, keyed by active filter: [order, lines(stats, share of all species)].
 // Each sits just outside the outer circle, on the ray from the center through its group.
-const CALLOUTS = [
-  ["Passeriformes", (s, share) => [
-    ["Perching birds", true], [`are ${pct(share)} of all species,`], [`but only ${pct(s.rate)}`], ["are threatened"]]],
-  ["Psittaciformes", (s) => [["Parrots", true], [`about 1 in 4 threatened (${pct(s.rate)})`]]],
-  ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} threatened`]]],
-];
+const CALLOUTS_BY_FILTER = {
+  all: [
+    ["Passeriformes", (s, share) => [
+      ["Perching birds", true], [`are ${pct(share)} of all species,`], [`but only ${pct(s.rate)}`], ["are threatened"]]],
+    ["Psittaciformes", (s) => [["Parrots", true], [`about 1 in 4 threatened (${pct(s.rate)})`]]],
+    ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} threatened`]]],
+  ],
+  sea: [
+    ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} of seabirds threatened`]]],
+    ["Sphenisciformes", (s) => [["Penguins", true], [`${pct(s.rate)} threatened`]]],
+    ["Charadriiformes", (s) => [["Shorebirds & gulls", true], [`${pct(s.rate)} of seabirds threatened`]]],
+  ],
+  island: [
+    ["Columbiformes", (s) => [["Pigeons & doves", true], [`${pct(s.rate)} of island breeders`], ["are threatened"]]],
+    ["Psittaciformes", (s) => [["Parrots", true], [`${pct(s.rate)} of island breeders`], ["are threatened"]]],
+    ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} of island breeders`], ["are threatened"]]],
+  ],
+  heavy: [
+    ["Accipitriformes", (s) => [["Hawks & eagles", true], [`${pct(s.rate)} over 1 kg threatened`]]],
+    ["Anseriformes", (s) => [["Ducks, geese & swans", true], [`only ${pct(s.rate)} over 1 kg`], ["are threatened"]]],
+    ["Galliformes", (s) => [["Gamebirds", true], [`${pct(s.rate)} over 1 kg threatened`]]],
+  ],
+  flightless: [
+    ["Sphenisciformes", (s) => [["Penguins", true], [`${pct(s.rate)} threatened`]]],
+    ["Gruiformes", (s) => [["Rails & cranes", true], [`${pct(s.rate)} of flightless`], ["species threatened"]]],
+    ["Struthioniformes", (s) => [["Ratites & tinamous", true], [`${pct(s.rate)} of flightless`], ["species threatened"]]],
+  ],
+};
 
 const pct = d3.format(".0%");
 const num = d3.format(",");
@@ -184,17 +208,31 @@ function showLevel() {
   leafCircles.style("display", (d) => (live(d) && d.parent === focus ? null : "none"));
 }
 
+const isDarkFill = (d) => {
+  const fill = d.data.bird
+    ? (GONE.has(d.data.bird.status) ? token("--paper", "#ffffff") : STATUS[d.data.bird.status].color)
+    : shadeOf(d);
+  const lab = d3.lab(fill);
+  return Number.isFinite(lab.l) && lab.l < 52;
+};
+
 function drawLabels() {
   const k = SIZE / view[2];
   // Label the focus's children: orders or families, or species when they are big enough.
-  const kids = focus.children ?? [];
-  const called = focus === root && filterKey === "all" ? new Set(CALLOUTS.map((c) => c[0])) : new Set();
+  const kids = (focus.children ?? []).filter((d) => d.r > 0 && d.value > 0);
+  const activeCallouts = focus === root ? (CALLOUTS_BY_FILTER[filterKey] ?? []) : [];
+  const called = new Set(activeCallouts.map((c) => c[0]));
+  const second = (d) => {
+    if (d.data.bird) return STATUS[d.data.bird.status].name;
+    const s = stats(d);
+    return s.living ? `${pct(s.rate)} threatened` : "No living matches";
+  };
+  const charW = parseFloat(token("--label-char-w", "7.4")) || 7.4;
   const shown = kids.filter((d) => {
     if (called.has(d.data.name)) return false;
-    const width = commonName(d).length * 7; // rough text width at 12.5px
-    return d.r * k > 30 && width < d.r * k * 1.9;
+    const width = Math.max(commonName(d).length, second(d).length * 0.82) * charW;
+    return d.r * k > 32 && width < d.r * k * 1.85;
   });
-  const second = (d) => (d.data.bird ? STATUS[d.data.bird.status].name : `${pct(stats(d, false).rate)} threatened`);
   labelLayer.selectAll("g.label")
     .data(shown, (d) => d.data.name)
     .join((enter) => {
@@ -203,6 +241,7 @@ function drawLabels() {
       g.append("text").attr("class", "l2").attr("dy", "1.05em");
       return g;
     })
+    .classed("on-dark", isDarkFill)
     .attr("transform", (d) => `translate(${toScreen(d.x, d.y)})`)
     .call((g) => g.select(".l1").text((d) => commonName(d)))
     .call((g) => g.select(".l2").text(second));
@@ -210,22 +249,26 @@ function drawLabels() {
 
 function drawNotes() {
   notesLayer.selectAll("*").remove();
-  if (focus !== root || filterKey !== "all") return;
+  if (focus !== root) return;
+  const activeCallouts = CALLOUTS_BY_FILTER[filterKey] ?? [];
+  if (!activeCallouts.length) return;
   const [rx, ry] = toScreen(root.x, root.y);
   const R = root.r * (SIZE / view[2]);
   const placed = [];
-  for (const [orderName, lines] of CALLOUTS) {
+  for (const [orderName, lines] of activeCallouts) {
     const node = groups.find((n) => n.data.name === orderName);
+    if (!node || !node.value || node.r <= 0) continue;
     const [cx, cy] = toScreen(node.x, node.y);
     const dist = Math.hypot(cx - rx, cy - ry) || 1;
     const dx = (cx - rx) / dist;
     const dy = (cy - ry) / dist;
-    const x0 = cx + dx * node.r;
-    const y0 = cy + dy * node.r;
+    const screenR = node.r * (SIZE / view[2]);
+    const x0 = cx + dx * screenR;
+    const y0 = cy + dy * screenR;
     const x1 = rx + dx * (R + 22);
     let y1 = ry + dy * (R + 22);
     const left = dx < 0;
-    const text = lines(stats(node, false), share(node));
+    const text = lines(stats(node), share(node));
     const h = text.length * 16 + 12;
     for (const p of placed) {
       if (p.left === left && Math.abs(p.y - y1) < (p.h + h) / 2) y1 = p.y + (y1 >= p.y ? 1 : -1) * (p.h + h) / 2;
@@ -241,7 +284,8 @@ function drawNotes() {
         .attr("class", bold ? "b" : null).text(s);
     });
   }
-  notesLayer.attr("opacity", 0).transition().duration(300).attr("opacity", 1);
+  if (calm.matches) notesLayer.attr("opacity", 1);
+  else notesLayer.attr("opacity", 0).transition().duration(300).attr("opacity", 1);
 }
 
 function zoom(target) {
@@ -252,12 +296,19 @@ function zoom(target) {
   moveCamera();
   hideTooltip();
   updateChrome();
+  syncUrl();
 }
 // Glide the view to the focus group's (current) position.
 function moveCamera() {
   notesLayer.selectAll("*").remove();
   const end = [focus.x, focus.y, focus.r * 2.05];
-  svg.transition().duration(750).tween("zoom", () => {
+  if (calm.matches) {
+    svg.interrupt();
+    zoomTo(end);
+    drawNotes();
+    return;
+  }
+  svg.transition().duration(dur(750)).tween("zoom", () => {
     const i = d3.interpolateZoom(view, end);
     return (t) => zoomTo(i(t));
   }).on("end", drawNotes);
@@ -360,6 +411,7 @@ for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
 // ---------- tooltip ----------
 const stage = document.querySelector(".stage");
 const tooltip = document.getElementById("tooltip");
+let lastTipTarget = null;
 
 world.on("mousemove", (event) => {
   const d = d3.select(event.target).datum();
@@ -373,7 +425,10 @@ world.on("mousemove", (event) => {
     hideMag();
     hoverRing.style("display", null).attr("cx", t.x).attr("cy", t.y).attr("r", t.r);
   }
-  tooltip.innerHTML = t.data.bird ? speciesTip(t.data.bird) : groupTip(t);
+  if (t !== lastTipTarget) {
+    lastTipTarget = t;
+    tooltip.innerHTML = t.data.bird ? speciesTip(t.data.bird) : groupTip(t);
+  }
   tooltip.hidden = false;
   const box = stage.getBoundingClientRect();
   let x = event.clientX - box.left + gap;
@@ -386,6 +441,7 @@ world.on("mousemove", (event) => {
 world.on("mouseleave", hideTooltip);
 
 function hideTooltip() {
+  lastTipTarget = null;
   tooltip.hidden = true;
   hoverRing.style("display", "none");
   hideMag();
@@ -401,11 +457,12 @@ function magnify(leaf, el) {
   const R = Math.max(leaf.r * 1.8, 16 / perUnit); // at least 16 px across the radius
   if (magFor !== leaf) {
     magFor = leaf;
-    mag.raise().style("display", null)
-      .attr("cx", x).attr("cy", y).attr("r", leaf.r)
+    const m = mag.raise().style("display", null)
+      .attr("cx", x).attr("cy", y)
       .attr("fill", GONE.has(b.status) ? token("--ex-light", "#9a9a9a") : STATUS[b.status].color)
-      .attr("stroke-width", 2 / perUnit)
-      .transition().duration(180).ease(d3.easeBackOut).attr("r", R);
+      .attr("stroke-width", 2 / perUnit);
+    if (calm.matches) m.interrupt().attr("r", R);
+    else m.attr("r", leaf.r).transition().duration(180).ease(d3.easeBackOut).attr("r", R);
   }
   return R * perUnit;
 }
@@ -462,7 +519,9 @@ const list = document.getElementById("species-list");
 
 function updateChrome() {
   crumbs.innerHTML = "";
-  if (focus !== root) {
+  if (focus === root) {
+    crumbs.innerHTML = '<strong>All birds</strong><span class="crumbs-hint"> · click an order to zoom in</span>';
+  } else {
     focus.ancestors().reverse().forEach((node, i, arr) => {
       if (i) crumbs.insertAdjacentHTML("beforeend", '<span class="sep">›</span>');
       if (i === arr.length - 1) {
@@ -477,6 +536,7 @@ function updateChrome() {
     });
   }
   resetBtn.hidden = focus === root;
+  updateLegend();
   updateReadout();
   updateList();
 }
@@ -531,6 +591,8 @@ function updateReadout() {
   const name = esc(commonName(focus));
   const whole = stats(focus, false);
   compareBox.classList.add("empty");
+  compareBox.setAttribute("aria-hidden", "true");
+  compareBox.innerHTML = "";
   let html;
   if (!label) {
     html = focus === root
@@ -555,31 +617,50 @@ function updateReadout() {
 // The simple diagram under the readout: % threatened, trait vs the rest.
 const compareBox = document.getElementById("compare");
 function drawCompare(f, r, label, others) {
+  const avgPct = `${base.rate * 100}%`;
   const bar = (text, s, cls) => `<div class="cmp-row ${cls}"><span class="cmp-lab">${text}</span>
-    <span class="cmp-track"><span class="cmp-fill" style="width:${s.rate * 100}%"></span></span><span class="cmp-val">${pct(s.rate)}</span></div>`;
+    <span class="cmp-track"><span class="cmp-fill" style="transform:scaleX(${s.rate})"></span><i class="cmp-avg" style="left:${avgPct}" aria-hidden="true"></i></span><span class="cmp-val">${pct(s.rate)}</span></div>`;
   const where = focus === root ? "" : ` in ${esc(commonName(focus).toLowerCase())}`;
   compareBox.innerHTML = `<div class="cmp-title">Share threatened${where}</div>`
-    + bar(label[0].toUpperCase() + label.slice(1), f, "on") + bar(others[0].toUpperCase() + others.slice(1), r, "");
+    + bar(label[0].toUpperCase() + label.slice(1), f, "on") + bar(others[0].toUpperCase() + others.slice(1), r, "")
+    + `<div class="cmp-base">Vertical line: ${pct(base.rate)} all-birds average</div>`;
   compareBox.classList.remove("empty");
+  compareBox.setAttribute("aria-hidden", "false");
 }
 
+let lastListFamily = null;
 function updateList() {
   if (focus.data.level !== "family") {
     list.hidden = true;
+    lastListFamily = null;
     return;
   }
   const species = focus.leaves().map((l) => l.data.bird);
+  const filtered = filterKey !== "all";
+  const matchCount = filtered ? species.filter(matches).length : species.length;
   list.hidden = false;
-  list.open = false;
+  if (lastListFamily !== focus) {
+    list.open = false;
+    lastListFamily = focus;
+  }
+  const countNote = filtered ? ` (${matchCount} ${FILTERS[filterKey].label})` : "";
   list.querySelector("summary").textContent =
-    `List all ${species.length} species of ${commonName(focus).toLowerCase()}, by status`;
+    `List all ${species.length} species of ${commonName(focus).toLowerCase()}${countNote}, by status`;
   list.querySelector(".species-list-body").innerHTML = [...RANK].reverse().map((s) => {
     const group = species.filter((b) => b.status === s);
     if (!group.length) return "";
-    return `<h4>${STATUS[s].name} (${group.length})</h4><ul>${group.map((b) =>
-      `<li>${dot(s)}${esc(b.name)}${b.possiblyExtinct ? " (possibly extinct)" : ""}${matches(b) ? "" : ""}</li>`).join("")}</ul>`;
+    return `<h4>${STATUS[s].name} (${group.length})</h4><ul>${group.map((b) => {
+      const ok = !filtered || matches(b);
+      return `<li><button type="button" class="sp-btn${ok ? "" : " non-match"}" data-sci="${esc(b.sci)}">${dot(s)}<span>${esc(b.name)}${b.possiblyExtinct ? " (possibly extinct)" : ""}</span></button></li>`;
+    }).join("")}</ul>`;
   }).join("");
 }
+list.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-sci]");
+  if (!btn) return;
+  const leaf = bySci.get(btn.dataset.sci);
+  if (leaf) openSpecies(leaf);
+});
 
 // ---------- filters ----------
 const pills = document.querySelectorAll(".pills button");
@@ -587,8 +668,6 @@ function setFilter(key) {
   filterKey = key;
   pills.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.filter === key)));
   leafCircles.classed("faded", (d) => !matches(d.data.bird));
-  document.getElementById("shade-title").textContent = key === "all"
-    ? SHADE_TITLE : `Families: Percentage of ${FILTERS[key].label} threatened`;
   clearSelected();
   hideTooltip();
   repack();
@@ -596,7 +675,9 @@ function setFilter(key) {
   while (!focus.value && focus.parent) focus = focus.parent;
   animateLayout();
   moveCamera();
+  drawLabels();
   updateChrome();
+  syncUrl();
 }
 
 // Re-pack with only the families that have at least one bird with the trait. A kept
@@ -642,30 +723,77 @@ function animateLayout() {
     [...g.data(), ...l.data()].forEach((d) => { d.drawn = at(d, t); });
     showLevel();
   };
-  world.transition("layout").duration(750).ease(d3.easeCubicInOut)
+  if (calm.matches) {
+    world.interrupt("layout");
+    draw(1);
+    settle(1);
+    return;
+  }
+  world.transition("layout").duration(dur(750)).ease(d3.easeCubicInOut)
     .tween("layout", () => draw)
     .on("end", () => settle(1))
     .on("interrupt", () => settle(lastT));
 }
 pills.forEach((p) => p.addEventListener("click", () => setFilter(p.dataset.filter)));
 
+// ---------- guided jumps & chosen bird from cards.js ----------
+let featuredSci = "Balaeniceps rex";
+const jumpFeaturedBtn = document.getElementById("jump-featured");
+function syncFeaturedButton() {
+  if (!jumpFeaturedBtn) return;
+  const leaf = bySci.get(featuredSci);
+  jumpFeaturedBtn.textContent = leaf ? `Your bird: ${leaf.data.bird.name}` : "Your bird: Shoebill";
+}
+syncFeaturedButton();
+window.addEventListener("feature-bird", (e) => {
+  if (typeof e.detail === "string" && bySci.has(e.detail)) {
+    featuredSci = e.detail;
+    syncFeaturedButton();
+  }
+});
+jumpFeaturedBtn?.addEventListener("click", () => {
+  const leaf = bySci.get(featuredSci);
+  if (!leaf) return;
+  if (!leaf.parent.value) setFilter("all");
+  if (focus === leaf.parent) {
+    openSpecies(leaf);
+  } else {
+    zoom(leaf.parent);
+    markSelected(leaf);
+  }
+});
+document.querySelectorAll("[data-jump-family]").forEach((btn) => btn.addEventListener("click", () => {
+  const famName = btn.dataset.jumpFamily;
+  const filt = btn.dataset.jumpFilter || "all";
+  if (filterKey !== filt) setFilter(filt);
+  const fam = groups.find((g) => g.data.level === "family" && g.data.name === famName);
+  if (fam && fam.value) zoom(fam);
+}));
+
 // ---------- legend ----------
 // Two keys: the shade of group circles, then the status colors of species dots.
-const SHADE_TITLE = "Families: Percentage of threatened";
 const item = (s, label = STATUS[s].name) => `<span class="item">${dot(s)}${label}</span>`;
 const at = (v) => `${(v / SHADE_MAX) * 100}%`;
-const ticks = [[0, "0%"], [SHADE_MAX, `${pct(SHADE_MAX)}+`]];
+const ticks = [[0, "0%"], [base.rate, `${pct(base.rate)} avg`], [SHADE_MAX, `${pct(SHADE_MAX)}+`]];
 document.getElementById("legend").innerHTML = `
-  <div class="key">
-    <span class="key-title" id="shade-title">${SHADE_TITLE}</span>
-    <span class="ramp" style="background:linear-gradient(90deg, ${SHADE_STOPS.map(([v, c]) => `${c} ${at(v)}`).join(", ")})"></span>
-    <span class="ramp-ticks">${ticks.map(([v, t]) => `<span style="left:${at(v)}">${t}</span>`).join("")}</span>
+  <div class="key" id="shade-key">
+    <span class="key-title" id="shade-title"></span>
+    <span class="ramp" style="background:linear-gradient(90deg, ${SHADE_STOPS.map(([v, c]) => `${c} ${at(v)}`).join(", ")})"><i class="ramp-avg" style="left:${at(base.rate)}" aria-hidden="true"></i></span>
+    <span class="ramp-ticks">${ticks.map(([v, t], i) => `<span class="${i === 1 ? "avg" : ""}" style="left:${at(v)}">${t}</span>`).join("")}</span>
     <span class="ramp-ends"><span>← Fewer threatened</span><span>More threatened →</span></span>
   </div>
-  <div class="key">
+  <div class="key" id="status-key">
     <span class="key-title">Individual species status</span>
     <span class="key-items">${item("LC")}${item("NT")}<span class="group"><span class="group-label">Threatened</span><span class="group-items">${item("VU")}${item("EN")}${item("CR")}</span></span>${item("EX", "Extinct")}</span>
   </div>`;
+
+function updateLegend() {
+  const level = focus.data.level;
+  const scope = level === "root" ? "Orders" : "Families";
+  const what = filterKey === "all" ? "species" : FILTERS[filterKey].label;
+  document.getElementById("shade-title").textContent = `${scope}: % of ${what} threatened`;
+  document.getElementById("shade-key").classList.toggle("dim", level === "family");
+}
 
 // ---------- search ----------
 // Find any species (common or scientific name), family or order. Picking a group zooms
@@ -748,7 +876,42 @@ searchList.addEventListener("click", (e) => {
 });
 searchInput.addEventListener("blur", closeMatches);
 
+// ---------- URL state persistence (?trait=...&group=...) ----------
+function syncUrl() {
+  const params = new URLSearchParams(location.search);
+  if (filterKey === "all") params.delete("trait");
+  else params.set("trait", filterKey);
+  if (focus === root) params.delete("group");
+  else params.set("group", focus.data.name);
+  const qs = params.toString();
+  const next = location.pathname + (qs ? `?${qs}` : "") + location.hash;
+  if (next !== location.pathname + location.search + location.hash) {
+    history.replaceState(null, "", next);
+  }
+}
+
 // ---------- start ----------
+const initParams = new URLSearchParams(location.search);
+const initTrait = initParams.get("trait");
+if (initTrait && initTrait in FILTERS && initTrait !== "all") {
+  filterKey = initTrait;
+  pills.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.filter === filterKey)));
+  leafCircles.classed("faded", (d) => !matches(d.data.bird));
+  repack();
+  root.each((n) => { n.drawn = [n.x, n.y, n.r]; });
+  groupCircles.attr("cx", (d) => d.x).attr("cy", (d) => d.y).attr("r", (d) => d.r);
+  leafCircles.attr("cx", (d) => d.x).attr("cy", (d) => d.y)
+    .attr("r", (d) => (GONE.has(d.data.bird.status) ? d.r * 0.72 : d.r))
+    .attr("stroke-width", (d) => (GONE.has(d.data.bird.status) ? d.r * 0.56 : null));
+}
+const initGroup = initParams.get("group");
+if (initGroup) {
+  const match = groups.find((g) => g.data.name === initGroup && g.value > 0);
+  if (match) {
+    focus = match;
+    view = [focus.x, focus.y, focus.r * 2.05];
+  }
+}
 showLevel();
 zoomTo(view);
 updateChrome();

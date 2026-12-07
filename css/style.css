@@ -27,6 +27,7 @@
   --ex-light: #9a9a9a;
   --dot-shape: circle;     /* story dots: circle or square */
   --faded: .28;            /* opacity of non-threatened dots in the share-threatened charts */
+  --label-char-w: 7.4;     /* estimated px per character for in-circle label fitting */
   --hero-pixels: 0;        /* > 0: the shoebill photo is drawn as pixel art this many pixels across */
   --hero-levels: 0;        /* > 0: pixel art keeps the photo's colors, cut to this many levels per channel */
   --hero-align: center;    /* the bird's page: center, or right (beside the stat box) */
@@ -61,7 +62,7 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 .atlas-body .legend { grid-area: legend; }
 @media (min-width: 861px) {
   .atlas-body {
-    grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto 1fr; gap: 20px 36px; align-items: start;
+    grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto 1fr; gap: 20px 32px; align-items: start;
     grid-template-areas: "stage info" "stage legend";
   }
   .atlas-info { padding-top: 6px; }
@@ -90,12 +91,15 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 }
 .legend .group-items { display: inline-flex; gap: 14px; }
 .legend:has(> .key) { gap: 14px 40px; } /* two-key legend (atlas); the tree keeps the old spacing */
-.legend .key { display: inline-flex; flex-direction: column; gap: 5px; }
+.legend .key { display: inline-flex; flex-direction: column; gap: 5px; transition: opacity .25s; }
+.legend .key.dim { opacity: .42; }
 .legend .key-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .legend .key-items { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
-.legend .ramp { display: block; width: 260px; height: 12px; border-radius: 2px; }
-.legend .ramp-ticks { position: relative; width: 260px; height: 15px; font-size: 12px; color: var(--ink-2); }
+.legend .ramp { position: relative; display: block; width: 260px; height: 12px; border-radius: 2px; }
+.legend .ramp-avg { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); transform: translateX(-50%); }
+.legend .ramp-ticks { position: relative; width: 260px; height: 16px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .legend .ramp-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.legend .ramp-ticks span.avg { font-weight: 700; color: var(--ink); }
 .legend .ramp-ticks span:first-child { transform: none; }
 .legend .ramp-ticks span:last-child { transform: translateX(-100%); }
 .legend .ramp-ends { display: flex; justify-content: space-between; width: 260px; margin-top: 2px; font-size: 12px; color: var(--muted); }
@@ -112,7 +116,8 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
   font: 400 14px var(--sans); color: var(--ink); background: #fff;
 }
 .search input:hover { border-color: var(--ink); }
-.search input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(0, 0, 0, .08); }
+.search input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.search input:focus:not(:focus-visible) { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(0, 0, 0, .08); }
 .search-list {
   position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 360px; overflow-y: auto;
   margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid var(--rule); border-radius: 10px;
@@ -128,15 +133,32 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 .search-list .dot.ring { background: transparent !important; border: 3px solid var(--ex); }
 .search-tag { flex: none; padding: 2px 6px; border-radius: 4px; background: #f1f0ec; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
 .search-none { color: var(--muted); font-size: 13px; cursor: default; }
-@media (max-width: 640px) { .search { flex-basis: 100%; } }
+@media (max-width: 640px) {
+  .search { flex-basis: 100%; }
+  .search input { font-size: 16px; }
+}
 .pills button {
-  font: 500 13px var(--sans); color: var(--ink); background: #fff;
+  min-height: 36px; font: 500 13px var(--sans); color: var(--ink); background: #fff;
   border: 1px solid #c7c7c7; border-radius: 999px; padding: 6px 13px; cursor: pointer;
 }
 .pills button:hover { border-color: var(--ink); }
+.pills button:focus-visible, .reset:focus-visible, .crumbs button:focus-visible, .species-list summary:focus-visible {
+  outline: 2px solid var(--ink); outline-offset: 2px;
+}
 .pills button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 
-.readout { min-height: 3em; margin: 0; font-size: 17px; line-height: 1.4; color: var(--ink-2); }
+/* guided story shortcuts below the filter pills */
+.jumps { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 12px; }
+.jumps-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.jump-btn {
+  min-height: 36px; font: 500 13px var(--sans); color: var(--ink-2); background: #f7f6f2;
+  border: 1px dashed #b9b7af; border-radius: 999px; padding: 5px 12px; cursor: pointer;
+}
+.jump-btn:hover { border-style: solid; border-color: var(--ink); color: var(--ink); background: #fff; }
+.jump-btn.jump-mine { color: var(--cr); border-color: var(--cr); }
+.jump-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.readout { min-height: 3em; margin: 0; font-size: 17px; line-height: 1.4; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .readout strong { color: var(--ink); font-weight: 700; }
 .pills-label { align-self: center; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 
@@ -145,11 +167,13 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 .compare.empty { visibility: hidden; }
 .cmp-title { margin-bottom: 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .cmp-row { display: grid; grid-template-columns: 160px 1fr 40px; align-items: center; gap: 8px; margin: 3px 0; }
-.cmp-track { height: 12px; background: #efeee9; }
-.cmp-fill { display: block; height: 100%; background: #c9c7c0; border-radius: 0 3px 3px 0; transition: width .4s; }
+.cmp-track { position: relative; height: 12px; background: #efeee9; }
+.cmp-fill { display: block; width: 100%; height: 100%; background: #c9c7c0; border-radius: 0 3px 3px 0; transform-origin: left; transition: transform .4s ease-out; }
+.cmp-avg { position: absolute; top: -2px; bottom: -2px; width: 1.5px; background: var(--ink); opacity: .7; transform: translateX(-50%); pointer-events: none; }
+.cmp-base { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 .cmp-row.on .cmp-fill { background: var(--en); }
 .cmp-row.on .cmp-lab { font-weight: 600; color: var(--ink); }
-.cmp-val { font-weight: 700; color: var(--ink); text-align: right; }
+.cmp-val { font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* the stage holds the chart and its corner controls */
 .stage { position: relative; max-width: min(1000px, calc(82vh * 1.5)); margin: 0 auto; }
@@ -159,21 +183,24 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 #chart { touch-action: pan-y; } /* one finger scrolls the page; two fingers pinch the chart (atlas.js) */
 #chart .mag { stroke: #fff; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .3)); }
 
+.stage-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; min-height: 36px; margin-bottom: 6px;
+}
 .crumbs {
-  position: absolute; top: 0; left: 0; z-index: 2; max-width: 70%;
   font-size: 13px; color: var(--muted);
   background: rgba(255, 255, 255, .92); border-radius: 999px; padding: 6px 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
 }
 .crumbs:empty { display: none; }
-.crumbs button { padding: 0; border: none; background: none; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: #bbb; text-underline-offset: 2px; cursor: pointer; }
+.crumbs-hint { color: var(--muted); }
+.crumbs button { padding: 4px 6px; margin: -4px -2px; border: none; border-radius: 4px; background: none; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: #bbb; text-underline-offset: 2px; cursor: pointer; }
 .crumbs button:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .crumbs .sep { margin: 0 6px; }
 .crumbs strong { color: var(--ink); font-weight: 600; }
 
 .reset {
-  position: absolute; top: 0; right: 0; z-index: 2;
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
   font: 600 13px var(--sans); color: var(--ink); background: rgba(255, 255, 255, .92);
   border: 1px solid #c7c7c7; border-radius: 999px; padding: 6px 12px 6px 10px; cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
@@ -192,7 +219,7 @@ circle.group.solid { stroke: #fff; stroke-width: 1; transition: fill .3s; }
 circle.leaf { cursor: pointer; }
 circle.leaf.nt { stroke: rgba(0, 0, 0, .16); stroke-width: .6; vector-effect: non-scaling-stroke; }
 circle.leaf.gone { fill: none; stroke: var(--ex); }
-circle.leaf.faded { opacity: .1; }
+circle.leaf.faded { opacity: .26; }
 .ring { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 .ring.selected { stroke-width: 2.5; }
 
@@ -201,6 +228,9 @@ circle.leaf.faded { opacity: .1; }
 .labels text { text-anchor: middle; }
 .labels .l1 { font-size: 12.5px; font-weight: 700; fill: var(--ink); }
 .labels .l2 { font-size: 11.5px; fill: var(--ink-2); }
+.labels g.on-dark text { stroke: rgba(18, 18, 18, .82); }
+.labels g.on-dark .l1 { fill: #ffffff; }
+.labels g.on-dark .l2 { fill: rgba(255, 255, 255, .92); }
 .notes text { font-size: 13px; fill: var(--ink); }
 .notes tspan.b { font-weight: 700; }
 .notes line { stroke: var(--ink); stroke-width: 1; }
@@ -251,7 +281,18 @@ circle.leaf.faded { opacity: .1; }
 .species-list summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
 .species-list h4 { margin: 14px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .species-list ul { columns: 2 220px; margin: 0; padding: 0; list-style: none; }
-.species-list li { display: flex; align-items: center; gap: 6px; padding: 2px 0; break-inside: avoid; }
+.species-list li { display: flex; align-items: center; padding: 1px 0; break-inside: avoid; }
+.species-list .sp-btn {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 6px; margin-left: -6px;
+  border: 0; border-radius: 4px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+}
+.species-list .sp-btn:hover { background: #f1f0ec; text-decoration: underline; text-underline-offset: 2px; }
+.species-list .sp-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.species-list .sp-btn.non-match { opacity: .45; }
+.species-list .sp-btn.non-match:hover, .species-list .sp-btn.non-match:focus-visible { opacity: .9; }
+.species-list .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.species-list .dot.nt { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+.species-list .dot.ring { background: transparent !important; border: 2.5px solid var(--ex); }
 
 .source { max-width: 760px; margin: 14px auto 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .source .how { display: block; margin-bottom: 4px; color: var(--ink-2); }
@@ -273,6 +314,10 @@ circle.leaf.faded { opacity: .1; }
 @media (max-width: 640px) {
   .dek { font-size: 18px; }
   .card { position: static; width: auto; margin-top: 8px; }
-  .crumbs { position: static; margin-bottom: 4px; max-width: none; }
-  .reset { top: auto; bottom: 0; }
+}
+@media (pointer: coarse) {
+  .pills button, .jump-btn, .reset, .crumbs button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legend .key, .cmp-fill, circle.group.solid { transition: none !important; }
 }
