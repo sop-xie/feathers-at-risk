@@ -177,7 +177,7 @@ a { color: var(--ink); }
 /* ---------- atlas ---------- */
 .dek { color: var(--ink-2); }
 .readout, .legend, .compare, .source { color: var(--ink-2); }
-.atlas-info, .atlas-body .legend { padding: 16px 18px; }
+.atlas-info, .atlas-body .legend { padding: 20px 22px; }
 .atlas-body .legend { border-top: 4px solid var(--ink); }
 .legend .key-title { font-size: 10.5px; line-height: 1.6; color: var(--ink); }
 .legend .group-label { font-family: var(--sans); font-size: 16px; letter-spacing: .06em; }
@@ -238,12 +238,15 @@ circle.leaf.faded { opacity: .32; }
 /* ---------- species profile ---------- */
 .profile { background: rgba(16, 35, 15, .55); }
 .pf-dialog { border-width: 4px; }
-.pf-panel, .pf-foot { background: var(--paper); }
+.pf-panel, .pf-head, .pf-foot { background: var(--paper); }
+.pf-head { border-bottom: 3px solid var(--ink); }
+.pf-foot { border-top: 3px dashed var(--rule); }
 .pf-box { background: var(--hi); box-shadow: 0 0 0 2px var(--ink-2); }
 .pf-k { font-size: 10px; line-height: 1.6; color: var(--ink-2); }
 .pf-status { font-weight: 400; }
 .pf-status small, .pf-sci, .pf-src, .pf-facts dt { color: var(--ink-2); }
-.pf-name { font-size: clamp(20px, 3vw, 36px); line-height: 1.3; }
+.pf-name { font-size: clamp(15px, 1.8vw, 22px); line-height: 1.35; }
+.pf-sci { font-size: 20px; }
 .pf-close, .pf-zoom button, .pf-nav-btn {
   background: var(--hi); border: 3px solid var(--ink); border-radius: 0; color: var(--ink);
   box-shadow: 3px 3px 0 var(--ink-2);

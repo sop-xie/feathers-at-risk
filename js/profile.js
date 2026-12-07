@@ -34,7 +34,20 @@ el.hidden = true;
 el.setAttribute("aria-label", "Species profile");
 el.innerHTML = `
  <div class="pf-dialog" role="dialog" aria-modal="true" aria-labelledby="pf-name">
-  <button type="button" class="pf-close" aria-label="Close profile">×</button>
+  <header class="pf-head">
+    <div class="pf-title">
+      <h2 class="pf-name" id="pf-name"></h2>
+      <p class="pf-sci"></p>
+    </div>
+    <div class="pf-head-actions">
+      <div class="pf-nav" role="group" aria-label="Browse relatives in this family">
+        <button type="button" class="pf-nav-btn" id="pf-prev" aria-label="Previous relative in family">← Prev</button>
+        <span class="pf-nav-pos" id="pf-pos"></span>
+        <button type="button" class="pf-nav-btn" id="pf-next" aria-label="Next relative in family">Next →</button>
+      </div>
+      <button type="button" class="pf-close" aria-label="Close profile">×</button>
+    </div>
+  </header>
   <div class="pf-grid">
     <aside class="pf-side">
       <figure class="pf-photo"><div class="pf-img"></div><figcaption></figcaption></figure>
@@ -60,12 +73,6 @@ el.innerHTML = `
     </div>
   </div>
   <footer class="pf-foot">
-    <div><h2 class="pf-name" id="pf-name"></h2><span class="pf-sci"></span></div>
-    <div class="pf-nav" role="group" aria-label="Browse relatives in this family">
-      <button type="button" class="pf-nav-btn" id="pf-prev" aria-label="Previous relative in family">← Prev</button>
-      <span class="pf-nav-pos" id="pf-pos"></span>
-      <button type="button" class="pf-nav-btn" id="pf-next" aria-label="Next relative in family">Next →</button>
-    </div>
     <p class="pf-src">Data: AVONET · BIRDBASE · IUCN 2024 · GBIF</p>
   </footer>
  </div>`;
@@ -135,7 +142,7 @@ export function openProfile(ctx, back) {
   const navWrap = $(".pf-nav");
   if (navWrap) {
     navWrap.hidden = !navSelect || relatives.length < 2;
-    $("#pf-pos").textContent = `${navIndex + 1} / ${relatives.length} in ${familyName}`;
+    $("#pf-pos").textContent = `${navIndex + 1} / ${relatives.length}`;
   }
   const living = relatives.filter((r) => LIVING.has(r.status));
   const threat = living.filter((r) => THREAT.has(r.status)).length;
