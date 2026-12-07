@@ -35,7 +35,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--serif); }
-main { padding: 40px 16px 64px; }
+main { padding: 40px clamp(20px, 4.5vw, 72px) 64px; } /* side margins grow with the window */
 
 /* ---------- intro ---------- */
 .intro, .body { max-width: 640px; margin: 0 auto; }
@@ -213,6 +213,8 @@ circle.leaf.faded { opacity: .1; }
   font-size: 13px; line-height: 1.35; color: var(--ink-2);
 }
 .tooltip[hidden], .card[hidden] { display: none; }
+.tooltip.fit { width: max-content; max-width: 250px; }
+.tooltip.fit .t-latin { margin-bottom: 0; }
 .tooltip .t-name { font-size: 15px; font-weight: 700; color: var(--ink); }
 .tooltip .t-latin { font-family: var(--serif); font-style: italic; color: var(--muted); margin-bottom: 6px; }
 .tooltip .t-line { margin-top: 4px; }

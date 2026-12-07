@@ -33,7 +33,7 @@ const FILTERS = {
 // Each sits just outside the outer circle, on the ray from the center through its group.
 const CALLOUTS = [
   ["Passeriformes", (s, share) => [
-    ["Perching birds", true], [`are ${pct(share)} of all species,`], [`but only ${pct(s.rate)} are threatened`]]],
+    ["Perching birds", true], [`are ${pct(share)} of all species,`], [`but only ${pct(s.rate)}`], ["are threatened"]]],
   ["Psittaciformes", (s) => [["Parrots", true], [`about 1 in 4 threatened (${pct(s.rate)})`]]],
   ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} threatened`]]],
 ];

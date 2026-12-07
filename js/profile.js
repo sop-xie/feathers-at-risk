@@ -361,6 +361,22 @@ async function commonsFile(name) {
     || MAP_WORDS.test(text(m.ImageDescription?.value)) || /\bmaps\b/i.test(m.Categories?.value ?? "");
   return isMap ? null : { name, src: info.thumburl, meta: m };
 }
+// A species' photo: { photo: { name, src, meta } or null, page } (page: its Wikipedia
+// article, if any). Also used by the bird cards (cards.js). Throws when offline.
+export async function findPhoto(sci) {
+  const page = Object.values((await api("en.wikipedia.org", {
+    action: "query", titles: sci, prop: "pageimages|info|pageprops", piprop: "name", ppprop: "wikibase_item",
+    inprop: "url", redirects: "1",
+  })).query.pages)[0];
+  let photo = page?.pageimage ? await commonsFile(page.pageimage) : null;
+  const item = page?.pageprops?.wikibase_item;
+  if (!photo && item) {
+    const claims = (await api("www.wikidata.org", { action: "wbgetclaims", entity: item, property: "P18" })).claims;
+    const name = claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+    if (name) photo = await commonsFile(name);
+  }
+  return { photo, page };
+}
 let photoSeq = 0;
 async function showPhoto(b) {
   const seq = ++photoSeq;
@@ -369,17 +385,7 @@ async function showPhoto(b) {
   img.innerHTML = '<div class="none">Looking for a photo…</div>';
   cap.textContent = "";
   try {
-    const page = Object.values((await api("en.wikipedia.org", {
-      action: "query", titles: b.sci, prop: "pageimages|info|pageprops", piprop: "name", ppprop: "wikibase_item",
-      inprop: "url", redirects: "1",
-    })).query.pages)[0];
-    let photo = page?.pageimage ? await commonsFile(page.pageimage) : null;
-    const item = page?.pageprops?.wikibase_item;
-    if (!photo && item) {
-      const claims = (await api("www.wikidata.org", { action: "wbgetclaims", entity: item, property: "P18" })).claims;
-      const name = claims?.P18?.[0]?.mainsnak?.datavalue?.value;
-      if (name) photo = await commonsFile(name);
-    }
+    const { photo, page } = await findPhoto(b.sci);
     if (seq !== photoSeq) return;
     if (!photo) {
       img.innerHTML = '<div class="none">No freely licensed photo found.</div>';

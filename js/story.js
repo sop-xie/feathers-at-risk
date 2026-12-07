@@ -70,7 +70,11 @@ const birds = everyBird.filter((b) => LIVING.includes(b.status))
     || LIVING.indexOf(a.status) - LIVING.indexOf(b.status));
 const N = birds.length;
 birds.forEach((b, i) => { b.i = i; });
-const featured = birds[N - 1];
+let featured = birds[N - 1]; // cards.html can switch it: see setFeatured
+// Pages with a deck of bird cards (cards.html) fly the title picture themselves (cards.js).
+const DECK = !!document.querySelector(".deck");
+// "The Shoebill", for text that starts with the bird's name.
+function theName(b) { return b.name.startsWith("The ") ? b.name : `The ${b.name}`; }
 // A fixed random order (seeded, so it is the same on every visit).
 // The featured bird comes first (-1); everyone else is numbered 0 to N - 2.
 d3.shuffler(d3.randomLcg(7))(d3.range(N - 1)).forEach((i, k) => { birds[i].shuffle = k; });
@@ -108,6 +112,17 @@ function familyTest(split, verdict) {
 // Are the family's threatened species heavier (median) than its other species?
 const massTest = familyTest((b) => b.threatened,
   (yes, no) => d3.median(yes, (b) => b.mass) - d3.median(no, (b) => b.mass));
+// Does the family's red lean toward the heavy end? Pick one threatened species and one other
+// species at random: "leans heavy" if the threatened one is heavier at least 2 times in 3.
+const LEAN = 2 / 3;
+const leanTest = familyTest((b) => b.threatened, (yes, no) => {
+  const a = yes.filter((b) => b.mass > 0);
+  const c = no.filter((b) => b.mass > 0);
+  let wins = 0;
+  for (const y of a) for (const x of c) wins += y.mass > x.mass ? 1 : y.mass === x.mass ? 0.5 : 0;
+  return wins / (a.length * c.length);
+});
+leanTest.forEach((f) => { f.heavy = f.diff >= LEAN; });
 // Are the family's island-only breeders threatened more often than its other species?
 const islandTest = familyTest((b) => b.island, (yes, no) => tally(yes).rate - tally(no).rate);
 
@@ -133,9 +148,13 @@ const STATS = {
   giantN: where((b) => b.mass >= 5000).n,
   featuredMass: fmtMass(featured.mass),
   featuredRisk: pct(stack[Math.min(featured.risks, 4)].rate),
+  featuredThe: theName(featured), // "The Shoebill"
   massYes: massTest.filter((f) => f.diff > 0).length,
   massNo: massTest.filter((f) => f.diff <= 0).length,
   massAll: massTest.length,
+  leanAll: leanTest.length,
+  leanEven: leanTest.filter((f) => !f.heavy).length,
+  leanHeavy: leanTest.filter((f) => f.heavy).length,
   island: pct(where((b) => b.island).rate),
   mainland: pct(where((b) => !b.island).rate),
   islandYes: islandTest.filter((f) => f.diff > 0).length,
@@ -155,6 +174,21 @@ document.querySelectorAll("[data-stat]").forEach((el) => {
   if (el.dataset.stat in STATS) el.textContent = STATS[el.dataset.stat];
   else console.warn(`story.js: no statistic called "${el.dataset.stat}"`);
 });
+
+// Follow another bird (cards.html, where readers pick one; see the "feature-bird" event in
+// makeStory). It takes the featured bird's place in the crowd and is named in the charts.
+// Only the shoebill has a photo here, so another bird is always drawn as a ringed dot.
+function setFeatured(sci) {
+  const next = birds.find((b) => b.sci === sci);
+  if (!next || next === featured) return false;
+  [next.shuffle, featured.shuffle] = [featured.shuffle, next.shuffle];
+  featured = next;
+  STATS.featuredMass = fmtMass(featured.mass);
+  STATS.featuredRisk = pct(stack[Math.min(featured.risks, 4)].rate);
+  STATS.featuredThe = theName(featured);
+  document.querySelectorAll('[data-stat^="featured"]').forEach((el) => { el.textContent = STATS[el.dataset.stat]; });
+  return true;
+}
 
 // ---------- layout helpers ----------
 // A scene returns, for every bird, a position (x, y), radius (r) and opacity (a), plus:
@@ -250,6 +284,20 @@ function crowd({ W, H }) {
   return s;
 }
 
+// cards.html: just before the crowd. The picked card has shrunk into the featured bird's
+// dot, at its place in the crowd; everyone else waits off-stage (as on the hero page).
+function arrive(box) {
+  const s = crowd(box);
+  const far = Math.hypot(box.W, box.H) * 0.7;
+  birds.forEach((b) => {
+    if (b === featured) return;
+    const angle = b.shuffle * GOLDEN;
+    put(s, b, box.W / 2 + far * Math.cos(angle), box.H / 2 + far * Math.sin(angle), 2, 0);
+  });
+  s.notes = null;
+  return s;
+}
+
 // Sorted by Red List status: equal-width columns, so height counts species.
 function status({ W, H }) {
   const s = blank();
@@ -328,6 +376,9 @@ function familyGrid({ W, H }, labeled) {
     [...t.list].sort((a, b) => b.threatened - a.threatened || a.shuffle - b.shuffle)
       .forEach((b, j) => put(s, b, t.cx + spots[j][0], t.cy + spots[j][1], r));
   });
+  // The shoebill's family is too small for the grid: it waits, hidden and dot-sized, in the
+  // middle, so it never grows back into its big photo on the way to the next chart.
+  if (Number.isNaN(s.x[featured.i])) put(s, featured, W / 2, H / 2, 3, 0);
   s.back = (ctx) => {
     ctx.lineWidth = 1;
     ctx.fillStyle = token("--well", "#f5f4f0");
@@ -352,6 +403,7 @@ function familyGrid({ W, H }, labeled) {
     });
   };
   const byName = new Map(tokens.map((t) => [t.family, t]));
+  s.where = (family) => { const t = byName.get(family); return t && { x: t.cx, y: t.cy, R }; };
   s.tip = (b) => {
     const t = byName.get(b.family);
     return t ? `${familyName(b.family)}: ${t.threat} of ${t.n} threatened` : "";
@@ -370,14 +422,15 @@ function columns({ W, H }, groups, axis = null) {
   // Label space measured from the fonts: "All birds 12%" on the left, the big rate on top,
   // the column names (up to three lines with the count) and the axis title below.
   const smallPx = fontPx("small");
-  const axisCls = tight ? "small" : "";
-  const axisPx = fontPx(axisCls);
+  const axisCls = axis?.[2] ? `${axis[2]}${tight ? " tight" : ""}` : tight ? "small" : "";
+  // a title too wide for the stage (phones) is shrunk to fit
+  const axisPx = axis ? Math.min(fontPx(axisCls), (fontPx(axisCls) * (W - 4)) / textWidth(axis[0], `${axisCls} b`)) : 0;
   const left = Math.max(textWidth("birds", "small"), textWidth(pct(base.rate), "small b")) + 12;
-  const top = fontPx(`rate main${tight ? " tight" : ""}`) + 16;
+  const titleH = axis ? axisPx + 1.3 * smallPx + 18 : 0; // family title + count, above the chart
+  const top = titleH + fontPx(`rate main${tight ? " tight" : ""}`) + 16;
   const labelLines = d3.max(groups, (g) => g.label.length) + 1;
   const labelsBottom = 8 + smallPx + (labelLines - 1) * 1.2 * smallPx; // last label line's baseline
-  const axisY = labelsBottom + 14 + axisPx;
-  const bottom = H - (axis ? axisY + 1.3 * smallPx : labelsBottom) - smallPx * 0.3;
+  const bottom = H - labelsBottom - smallPx * 0.3;
   const slot = (W - left) / groups.length;
   const width = Math.min(slot * 0.86, 150);
   const height = bottom - top;
@@ -410,8 +463,8 @@ function columns({ W, H }, groups, axis = null) {
         .select("tspan:last-child").attr("class", "muted");
     });
     if (axis) {
-      text(g, left + (W - left) / 2, bottom + axisY, [{ strong: axis[0] }], { cls: axisCls });
-      text(g, left + (W - left) / 2, bottom + axisY + 1.3 * smallPx, [axis[1]], { cls: "small muted" });
+      text(g, W / 2, axisPx, [{ strong: axis[0] }], { cls: axisCls }).style("font-size", `${axisPx}px`);
+      text(g, W / 2, axisPx + 1.3 * smallPx, [axis[1]], { cls: "small muted" });
     }
     g.append("line").attr("class", "average").attr("x1", left).attr("x2", W).attr("y1", yAt(base.rate)).attr("y2", yAt(base.rate));
     text(g, left - 6, yAt(base.rate) - 9, ["All", "birds", { strong: pct(base.rate) }], { anchor: "end", cls: "small" });
@@ -432,6 +485,16 @@ function textProbe(cls) {
   return probe.attr("class", cls);
 }
 const textWidth = (text, cls, em = false) => textProbe(cls).attr("font-style", em ? "italic" : null).text(text).node().getComputedTextLength();
+// Words split into lines no wider than maxW.
+function wrapText(str, cls, maxW) {
+  const lines = [];
+  for (const word of str.split(" ")) {
+    const last = lines.at(-1);
+    if (last !== undefined && textWidth(`${last} ${word}`, cls) <= maxW) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
 const fontPx = (cls) => parseFloat(getComputedStyle(textProbe(cls).text("x").node()).fontSize);
 // A few families, one bar each, filled column by column with the family's species.
 // Without `split`: in order of weight, lightest on the left, heaviest on the right (in
@@ -526,6 +589,236 @@ function lineup({ W, H }, families, split = null) {
   return s;
 }
 
+// Families, one row each, with every species placed by weight (log scale, lightest on the
+// left) and stacked like a histogram, threatened species at the bottom of each stack. So
+// you can see whether a family's threatened species bunch up at the heavy end or are spread
+// across every size. Each row: [family, an optional verdict shown at its right].
+function strips({ W, H }, rows) {
+  const s = blank();
+  const tight = W < TIGHT;
+  const nameCls = tight ? "fam-title tight" : "fam-title";
+  const namePx = fontPx(nameCls);
+  const smallPx = fontPx("small");
+  const axisH = 10 + smallPx * 2.4; // tick labels and the axis title
+  const left = 2;
+  const right = W - 2;
+  const lists = rows.map(([family]) => byFamily.get(family).filter((b) => b.mass > 0));
+  const all = lists.flat();
+  const x = d3.scaleLog()
+    .domain([d3.min(all, (b) => b.mass) / 1.25, d3.max(all, (b) => b.mass) * 1.25])
+    .range([left, right]);
+  // Each row is as tall as its tallest stack, with room above for the family's name (big)
+  // and its count. Find the biggest dots for which all the rows fit.
+  const labelH = namePx * 1.25 + smallPx * 1.5 + 14;
+  const stacks = (c) => lists.map((list) => d3.max(d3.rollup(list, (v) => v.length, (b) => Math.floor(x(b.mass) / c)).values()));
+  let cell = 22;
+  while (cell > 3 && d3.sum(stacks(cell)) * cell + rows.length * (labelH + 10) > H - axisH) cell -= 0.25;
+  const r = cell * 0.43;
+  const heights = stacks(cell).map((n) => n * cell);
+  const spare = Math.max(0, (H - axisH - d3.sum(heights) - rows.length * (labelH + 10)) / rows.length);
+  let y0 = 0;
+  const placed = rows.map(([family, verdict], k) => {
+    const plotH = heights[k];
+    const base = y0 + labelH + plotH + spare; // this row's baseline
+    y0 = base + 10;
+    const list = lists[k];
+    d3.groups(list, (b) => Math.floor(x(b.mass) / cell)).forEach(([bin, stack]) => {
+      stack.sort((a, b) => b.threatened - a.threatened || RANK.indexOf(b.status) - RANK.indexOf(a.status) || a.mass - b.mass)
+        .forEach((b, j) => put(s, b, (bin + 0.5) * cell, base - (j + 0.5) * cell, r, b.threatened ? 1 : FADED));
+    });
+    return { family, verdict, base, plotH, ...tally(list) };
+  });
+  s.notes = (g) => {
+    placed.forEach((p) => {
+      g.append("line").attr("class", "axis").attr("x1", left).attr("x2", right).attr("y1", p.base + 1).attr("y2", p.base + 1);
+      const y = p.base - p.plotH - 12;
+      const title = `The ${familyName(p.family).toLowerCase()} family`;
+      const wide = textWidth(title, nameCls);
+      const t = text(g, left, y - smallPx * 1.5, [title], { anchor: "start", cls: nameCls });
+      if (wide > right - left) t.style("font-size", `${(namePx * (right - left)) / wide}px`); // shrink to fit (phones)
+      text(g, left, y, [`${p.n} species, ${p.threat} threatened`], { anchor: "start", cls: "small muted" });
+      if (p.verdict && !tight) text(g, right, y, [p.verdict], { anchor: "end", cls: "verdict" });
+    });
+    const last = placed.at(-1).base;
+    const ticks = [10, 100, 1000, 10000].filter((v) => v >= x.domain()[0] && v <= x.domain()[1]);
+    ticks.forEach((v) => {
+      g.append("line").attr("class", "tick").attr("x1", x(v)).attr("x2", x(v)).attr("y1", last + 1).attr("y2", last + 7);
+      text(g, x(v), last + 8 + smallPx, [fmtMass(v)], { cls: "small" });
+    });
+    text(g, (left + right) / 2, last + 10 + smallPx * 2.3, ["Lighter ←  weight  → Heavier"], { cls: "small muted" });
+  };
+  s.tip = (b) => `${familyName(b.family)} · ${fmtMass(b.mass)}`;
+  return s;
+}
+
+// Every tested family as a small block of its species, so readers can run the test by eye.
+// cfg: { tests: [{ family, list, pass }], titleScene, titles: [pass, fail], layout(f, box, put) }.
+// phase "grid": all together, pigeons first. "glow": the families that pass (the same
+// pattern as the example family) get a red outline. "split": they move into two groups.
+const PIGEONS = "Columbidae";
+const TILE = 1.45; // a block's width / height
+// The biggest blocks for n of them in a w x h box: { tw, th, cols }.
+function packTiles(n, w, h) {
+  let best = { tw: 0, th: 0, cols: 1 };
+  for (let cols = 1; cols <= n; cols++) {
+    const tw = Math.min(w / cols, (h / Math.ceil(n / cols)) * TILE);
+    if (tw > best.tw) best = { tw, th: tw / TILE, cols };
+  }
+  return best;
+}
+// Room a full-width step's title takes at the top of the stage (pixels below the margin).
+function titleRoom(scene) {
+  if (small.matches) return 0; // phones: the text sits under the chart
+  const step = document.querySelector(`.step.top[data-scene="${scene}"]`);
+  if (!step) return 0;
+  const bottom = Math.max(...[...step.children].map((c) => c.offsetTop + c.offsetHeight));
+  return Math.max(0, bottom + 18 - margin(9999).t);
+}
+function familyBlocks({ W, H }, phase, cfg) {
+  const s = blank();
+  s.mono = 1;
+  const tight = W < TIGHT;
+  const labelCls = tight ? "small" : "";
+  const labelPx = fontPx(labelCls);
+  const room = titleRoom(cfg.titleScene);
+  // Room for the group labels: "N families" plus the title, wrapped to `lines` lines.
+  const labelsTop = (lines) => room + labelPx * (1.35 + 1.25 * lines) + 16;
+  let top = phase === "split" ? labelsTop(1) : room + 6;
+  let h = H - top;
+  const pigeonsFirst = (list) => [...list].sort((a, b) => (b.family === PIGEONS) - (a.family === PIGEONS));
+  const all = pigeonsFirst(cfg.tests);
+  const yes = pigeonsFirst(cfg.tests.filter((f) => f.pass));
+  const no = cfg.tests.filter((f) => !f.pass);
+  const spots = new Map(); // family -> { cx, cy }
+  let tile;
+  let groups = [];
+  const place = (list, x0, w, cols) => {
+    const used = Math.min(cols, list.length) * tile.tw;
+    const left = x0 + (w - used) / 2;
+    list.forEach((f, j) => spots.set(f.family, {
+      cx: left + ((j % cols) + 0.5) * tile.tw, cy: top + (Math.floor(j / cols) + 0.5) * tile.th,
+    }));
+    return { x: left, w: used };
+  };
+  if (phase !== "split") {
+    tile = packTiles(all.length, W, h);
+    place(all, 0, W, tile.cols);
+  } else {
+    // Two blocks, with the split chosen so the tiles come out as big as possible.
+    // cfg.flip puts the families that pass on the right instead of the left.
+    const pass = { list: yes, title: cfg.titles[0], glow: true };
+    const fail = { list: no, title: cfg.titles[1] };
+    const [L, R] = cfg.flip ? [fail, pass] : [pass, fail];
+    const gap = Math.max(24, W * 0.06);
+    // Each side is at least as wide as its title (up to a third of the stage); a title
+    // wider than its side wraps onto more lines, and the blocks start lower.
+    const need = (gr) => Math.min(textWidth(gr.title, labelCls), (W - gap) * 0.34);
+    let best;
+    for (let tries = 0; tries < 3; tries++) {
+      best = { tw: 0 };
+      for (let k = 0.1; k <= 0.9; k += 0.01) {
+        const wl = (W - gap) * k;
+        if (wl < need(L) || W - gap - wl < need(R)) continue;
+        const a = packTiles(L.list.length, wl, h);
+        const b = packTiles(R.list.length, W - gap - wl, h);
+        if (Math.min(a.tw, b.tw) > best.tw) best = { tw: Math.min(a.tw, b.tw), k, a, b };
+      }
+      const wl = (W - gap) * best.k;
+      // the text starts at a side's first block and may run into half the gap
+      const avail = (w, t) => w - (w - Math.min(t.cols * best.tw, w)) / 2 + gap / 2;
+      L.lines = wrapText(L.title, labelCls, avail(wl, best.a));
+      R.lines = wrapText(R.title, labelCls, avail(W - gap - wl, best.b));
+      const next = labelsTop(Math.max(L.lines.length, R.lines.length));
+      if (next === top) break;
+      top = next;
+      h = H - top;
+    }
+    tile = { tw: best.tw, th: best.tw / TILE };
+    const wl = (W - gap) * best.k;
+    groups = [
+      { ...place(L.list, 0, wl, best.a.cols), n: L.list.length, lines: L.lines, glow: L.glow },
+      { ...place(R.list, wl + gap, W - gap - wl, best.b.cols), n: R.list.length, lines: R.lines, glow: R.glow },
+    ];
+  }
+  // Each block, inset from its cell.
+  const bw = tile.tw * 0.86;
+  const bh = tile.th * 0.8;
+  const boxes = new Map();
+  cfg.tests.forEach((f) => {
+    const { cx, cy } = spots.get(f.family);
+    const pad = Math.max(2, bw * 0.06);
+    f.list.forEach((b) => put(s, b, cx, cy, 1, 0)); // anyone the layout leaves out stays hidden
+    cfg.layout(f, { cx, cy, w: bw - 2 * pad, h: bh - 2 * pad }, (b, x, y, r) => put(s, b, x, y, r));
+    boxes.set(f.family, { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, f });
+  });
+  if (Number.isNaN(s.x[featured.i])) put(s, featured, W / 2, H / 2, 3, 0); // not in any tested family: hidden, dot-sized
+  // The blocks travel with their dots, and the ones that pass turn red (engine: wells).
+  s.wells = cfg.tests.map((f) => ({ key: f.family, ...spots.get(f.family), w: bw, h: bh, red: phase !== "grid" && f.pass ? 1 : 0 }));
+  s.together = phase !== "grid"; // once formed, each family moves as one piece, with its block
+  s.notes = (g) => {
+    groups.forEach((gr) => {
+      const t = text(g, gr.x, room + labelPx, [{ strong: `${gr.n} families` }], { anchor: "start", cls: `${labelCls}${gr.glow ? " glow-label" : ""}` });
+      gr.lines.forEach((line) => t.append("tspan").attr("x", gr.x).attr("dy", "1.25em").attr("class", "muted").text(line));
+    });
+  };
+  // Hovering a block names its family.
+  s.area = (mx, my) => {
+    for (const { x, y, w, h: hh, f } of boxes.values()) {
+      if (mx < x || mx > x + w || my < y || my > y + hh) continue;
+      const name = familyName(f.family);
+      return `<div class="t-name">${esc(name)}</div>
+        ${name !== f.family ? `<div class="t-latin">${esc(f.family)}</div>` : ""}`;
+    }
+    return null;
+  };
+  return s;
+}
+
+// Size: species in columns from lightest (left) to heaviest (right), threatened at the
+// bottom of each column. A family passes if it doesn't lean heavy.
+const SIZE_BLOCKS = {
+  tests: leanTest.map((f) => ({ ...f, pass: !f.heavy })),
+  titleScene: "testAll",
+  titles: ["Threatened birds spread evenly, like the pigeons", "Heavier birds threatened"],
+  layout(f, box, at) {
+    const list = f.list.filter((b) => b.mass > 0).sort((a, b) => a.mass - b.mass || a.i - b.i);
+    const cols = Math.max(1, Math.round(Math.sqrt((list.length * box.w) / box.h)));
+    const rows = Math.ceil(list.length / cols);
+    const cell = Math.min(box.w / cols, box.h / rows);
+    const x0 = box.cx - (cols * cell) / 2;
+    const y0 = box.cy + (rows * cell) / 2; // bottom of the stacks
+    for (let c = 0; c < cols; c++) {
+      list.slice(c * rows, (c + 1) * rows)
+        .sort((a, b) => b.threatened - a.threatened || a.mass - b.mass)
+        .forEach((b, j) => at(b, x0 + (c + 0.5) * cell, y0 - (j + 0.5) * cell, cell * 0.43));
+    }
+  },
+};
+// Islands: two halves, species that breed elsewhere on the left and island-only breeders on
+// the right, each half filled from the bottom with its threatened species first, so the
+// height of the red is that half's share threatened. A family passes if its island half
+// has the higher share.
+const ISLAND_BLOCKS = {
+  tests: islandTest.map((f) => ({ ...f, pass: f.diff > 0 })),
+  titleScene: "isleAll",
+  flip: true, // the opposite outcome from size, so the pigeon-like families go to the other side
+  titles: ["Island birds more threatened, like the pigeons", "Not more threatened on islands"],
+  layout(f, box, at) {
+    const gap = Math.max(3, box.w * 0.06);
+    const hw = (box.w - gap) / 2;
+    [f.no, f.yes].forEach((part, k) => {
+      const list = [...part].sort((a, b) => b.threatened - a.threatened || a.i - b.i);
+      const across = Math.max(1, Math.round(Math.sqrt((list.length * hw) / box.h)));
+      const dx = hw / across;
+      const dy = box.h / Math.ceil(list.length / across);
+      const x0 = box.cx - box.w / 2 + k * (hw + gap);
+      const y0 = box.cy + box.h / 2;
+      const r = Math.min(dx, dy) * 0.43;
+      list.forEach((b, j) => at(b, x0 + ((j % across) + 0.5) * dx, y0 - (Math.floor(j / across) + 0.5) * dy, r));
+    });
+  },
+};
+
 const HABITATS = ["Sea", "Wetland", "Coastal", "Forest", "Grassland"];
 const MASSES = [
   [0, 10, "Under", "10 g"], [10, 30, "10–", "30 g"], [30, 100, "30–", "100 g"], [100, 300, "100–", "300 g"],
@@ -534,17 +827,43 @@ const MASSES = [
 
 // Which color key each step shows above its text: the five statuses, or the two colors
 // (threatened or not). Steps without one have no colors to explain.
+// The two families the "danger isn't even" page brings forward: [family, label].
+const SPOTLIGHT = [["Diomedeidae", "Albatrosses"], ["Turdidae", "Robins & thrushes"]];
+// Scenes that sit faded behind a full-screen page (CSS: .story.backdrop).
+const BACKDROP = new Set(["families", "question", "testBack", "isleBack"]);
+// Scenes whose chart spans the whole story's width, under a title at the top (.step.top).
+const WIDE = new Set(["testAll", "testGlow", "testSplit", "testBack", "isleAll", "isleGlow", "isleSplit", "isleBack"]);
+
+// One family as a circle of squares, threatened at the bottom (as in familyGrid), in SVG.
+function familySvg(list) {
+  const R = 100;
+  const n = list.length;
+  const r = Math.min(R * 0.2, ((R * 0.86) / Math.sqrt(n)) * 0.78);
+  const inner = Math.min(R * 0.86, R - (SQUARE_DOTS ? 1.28 : 1) * r - 1.5);
+  const spots = sunflower(n, inner).sort((a, b) => b[1] - a[1]);
+  const h = SQUARE_DOTS ? r * 0.9 : r;
+  const dots = [...list].sort((a, b) => b.threatened - a.threatened || a.shuffle - b.shuffle).map((b, j) => {
+    const [x, y] = spots[j];
+    const fill = b.threatened ? MONO.threatened : MONO.other;
+    return SQUARE_DOTS
+      ? `<rect data-i="${b.i}" x="${(x - h).toFixed(2)}" y="${(y - h).toFixed(2)}" width="${(2 * h).toFixed(2)}" height="${(2 * h).toFixed(2)}" fill="${fill}"/>`
+      : `<circle data-i="${b.i}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${h.toFixed(2)}" fill="${fill}"/>`;
+  }).join("");
+  return `<svg viewBox="-104 -104 208 208" aria-hidden="true"><circle r="${R}" fill="${token("--well", "#f5f4f0")}" stroke="${token("--well-line", "#e3e0d8")}" stroke-width="2"/>${dots}</svg>`;
+}
+
 const KEY_OF = {
   // (the status chart labels its own columns, so it needs no key)
-  families: "two", habitat: "status", mass: "status", massFamilies: "status",
+  habitat: "status", pigeons: "status", testAll: "two", pigeonIslands: "status", isleAll: "two", mass: "status", massFamilies: "status",
   island: "status", islandFamilies: "status", stack: "status",
 };
 
 const SCENES = {
   hero,
   crowd,
+  arrive,
   status,
-  families: (box) => familyGrid(box, ["Apterygidae", "Diomedeidae", "Gruidae", "Spheniscidae"]),
+  families: (box) => familyGrid(box, []), // faded behind the spotlight page
   question: (box) => familyGrid(box, []),
   habitat: (box) => columns(box, [
     ...HABITATS.map((h) => ({ label: [h], main: h === "Sea", test: (b) => b.habitat === h })),
@@ -553,6 +872,21 @@ const SCENES = {
   mass: (box) => columns(box, MASSES.map(([lo, hi, ...label]) => ({
     label, main: hi === Infinity, test: (b) => b.mass >= lo && b.mass < hi,
   }))),
+  // one big family whose threatened species are spread across every weight
+  pigeons: (box) => strips(box, [["Columbidae"]]),
+  testAll: (box) => familyBlocks(box, "grid", SIZE_BLOCKS),
+  testGlow: (box) => familyBlocks(box, "glow", SIZE_BLOCKS),
+  testSplit: (box) => familyBlocks(box, "split", SIZE_BLOCKS),
+  testBack: (box) => familyBlocks(box, "split", SIZE_BLOCKS), // the same, faded behind the big result
+  // the pigeons again, now split by where they breed
+  pigeonIslands: (box) => columns(box, [
+    { label: ["Breeds", "elsewhere"], name: "Pigeons & doves that breed elsewhere", test: (b) => b.family === PIGEONS && !b.island },
+    { label: ["Breeds only", "on islands"], name: "Island-only pigeons & doves", main: true, test: (b) => b.family === PIGEONS && b.island },
+  ], [`The ${familyName(PIGEONS).toLowerCase()} family, again`, `${byFamily.get(PIGEONS).length} species`, "fam-title"]),
+  isleAll: (box) => familyBlocks(box, "grid", ISLAND_BLOCKS),
+  isleGlow: (box) => familyBlocks(box, "glow", ISLAND_BLOCKS),
+  isleSplit: (box) => familyBlocks(box, "split", ISLAND_BLOCKS),
+  isleBack: (box) => familyBlocks(box, "split", ISLAND_BLOCKS),
   massFamilies: (box) => lineup(box, [
     ["Procellariidae", "Threatened at every size"],
     ["Anatidae", "Size doesn’t matter"],
@@ -582,7 +916,9 @@ function withMargin(make, { W, H }) {
     s.x[i] += m.l; // NaN ("stay put") stays NaN
     s.y[i] += m.t;
   }
-  const { back, notes, area } = s;
+  const { back, notes, area, where } = s;
+  if (s.wells) s.wells = s.wells.map((w) => ({ ...w, cx: w.cx + m.l, cy: w.cy + m.t }));
+  if (where) s.where = (f) => { const p = where(f); return p && { ...p, x: p.x + m.l, y: p.y + m.t }; };
   if (back) s.back = (ctx) => { ctx.save(); ctx.translate(m.l, m.t); back(ctx); ctx.restore(); };
   // Labels are drawn in a shifted group, and some point at a dot (the shoebill), so while
   // they're drawn the scene shows its unshifted positions.
@@ -663,7 +999,16 @@ function makeStory(section) {
     status: LIVING.map((k) => keyItem(STATUS[k].color, STATUS[k].name)).join(""),
     two: keyItem(MONO.threatened, "Threatened") + keyItem(MONO.other, "Not threatened"),
   };
-  steps.filter((el) => !el.matches(".hero-step, .chapter, .big-question")).forEach((el) => {
+  // Headline-first steps have no box: just the headline, then the key under it.
+  steps.filter((el) => el.matches(".headline-first")).forEach((el) => {
+    const key = KEY_OF[el.dataset.scene];
+    if (!key) return;
+    const box = Object.assign(document.createElement("div"), { className: `key ${key}`, innerHTML: KEYS[key] });
+    box.setAttribute("aria-label", "Color key");
+    const aside = el.querySelector(":scope > .aside");
+    if (aside) aside.before(box); else el.append(box);
+  });
+  steps.filter((el) => !el.matches(".hero-step, .chapter, .big-question, .spotlight, .headline-first")).forEach((el) => {
     const note = Object.assign(document.createElement("div"), { className: "note" });
     const asides = [...el.querySelectorAll(":scope > .aside")]; // these stay below the box
     note.append(...[...el.childNodes].filter((n) => !asides.includes(n)));
@@ -679,8 +1024,15 @@ function makeStory(section) {
   const now = blank();    // what is on screen
   const start = blank();  // where this move began
   let scene = null;       // where this move is going
-  let sceneName = first;
+  // cards.html opens on the picked bird alone ("arrive"); the crowd joins once its card has
+  // shrunk into its dot (cards.js marks <html> "deck-down" then, and "deck-flying" while
+  // the card is on its way, so the dot isn't drawn twice).
+  const deckClass = (name) => DECK && document.documentElement.classList.contains(name);
+  const opening = (name) => (name === "crowd" && DECK && !deckClass("deck-down") ? "arrive" : name);
+  let sceneName = opening(first);
   let oldBack = null;     // the previous scene's shapes, while they fade out
+  let wellsNow = new Map(); // family circles as drawn now (scene.wells), so the next move starts there
+  let wellsFrom = new Map();
   let progress = 1;
   let box = { W: 0, H: 0 };
   let timer = null;
@@ -694,7 +1046,8 @@ function makeStory(section) {
     stage.style.setProperty("--dx", `${section.clientWidth / 2 - (left + stage.offsetWidth / 2)}px`);
     stage.style.setProperty("--dy", `${window.innerHeight / 2 - stage.offsetHeight / 2}px`);
     // big enough that the grid (about 80% of the stage) fills the screen
-    stage.style.setProperty("--k", Math.max(1.3, window.innerHeight / (stage.offsetHeight * 0.8)));
+    // (a full-width chart already fills the screen, so it stays its size)
+    stage.style.setProperty("--k", section.classList.contains("wide") ? 1 : Math.max(1.3, window.innerHeight / (stage.offsetHeight * 0.8)));
     section.classList.toggle("backdrop", on);
   }
 
@@ -704,6 +1057,18 @@ function makeStory(section) {
     if (timer) timer.stop();
     const previous = scene;
     oldBack = previous?.back ? { draw: previous.back, alpha: progress } : null;
+    wellsFrom = new Map(wellsNow);
+    // Widen (or narrow) the stage first, so the scene is laid out for its new size. The dots
+    // keep their place on screen: shift them by however far the stage's left edge moved.
+    const wide = WIDE.has(name) && !small.matches;
+    if (wide !== section.classList.contains("wide")) {
+      const before = stage.offsetLeft;
+      section.classList.toggle("wide", wide);
+      const shift = before - stage.offsetLeft;
+      for (let i = 0; i < N; i++) now.x[i] += shift;
+      wellsNow.forEach((w) => { w.cx += shift; });
+      fitCanvas();
+    }
     scene = name === "hero" ? SCENES.hero(box) : withMargin(SCENES[name], box);
     finder = null;
     hideTip();
@@ -717,7 +1082,7 @@ function makeStory(section) {
         if (Number.isNaN(start[k][i])) start[k][i] = scene[k][i];
       }
     }
-    placeBackdrop(name === "question");
+    placeBackdrop(BACKDROP.has(name));
 
     const move = animate && previous && !calm.matches;
     notes.selectAll("g").interrupt().remove();
@@ -765,7 +1130,7 @@ function makeStory(section) {
     now.color = start.color + (scene.color - start.color) * progress;
     now.mono = start.mono + (scene.mono - start.mono) * progress;
     for (let i = 0; i < N; i++) {
-      const wait = (Math.max(0, birds[i].shuffle) / N) * STAGGER_MS;
+      const wait = scene.together ? 0 : (Math.max(0, birds[i].shuffle) / N) * STAGGER_MS;
       const t = d3.easeCubicInOut(Math.max(0, Math.min(1, (elapsed - wait) / MOVE_MS)));
       now.x[i] = start.x[i] + (scene.x[i] - start.x[i]) * t;
       now.y[i] = start.y[i] + (scene.y[i] - start.y[i]) * t;
@@ -790,9 +1155,11 @@ function makeStory(section) {
       ctx.globalAlpha = progress;
       scene.back(ctx);
     }
+    drawWells();
 
     const batches = new Map();
-    for (let i = 0; i < N - 1; i++) {
+    for (let i = 0; i < N; i++) {
+      if (i === featured.i) continue; // drawn on its own, last (drawFeatured)
       const level = Math.round(now.a[i] * LEVELS);
       if (!level) continue;
       const key = LIVING.indexOf(birds[i].status) * 100 + level;
@@ -827,13 +1194,46 @@ function makeStory(section) {
     drawFeatured();
   }
 
+  // Family blocks that move along with their dots (scene.wells: key, cx, cy, w, h, red). New
+  // ones fade in, old ones fade out, and a circle turning red does so in the first 0.4 s.
+  function drawWells() {
+    const next = new Map();
+    const ms = progress * (MOVE_MS + STAGGER_MS);
+    const t = d3.easeCubicInOut(scene.together ? Math.min(1, ms / MOVE_MS) : progress);
+    const well = token("--well", "#f5f4f0");
+    const line = token("--well-line", "#e3e0d8");
+    const red = token("--en", "#d9533f");
+    const paint = (w, alpha) => {
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.rect(w.cx - w.w / 2, w.cy - w.h / 2, w.w, w.h);
+      ctx.fillStyle = well;
+      ctx.fill();
+      ctx.lineWidth = 1 + 1.5 * w.red;
+      ctx.strokeStyle = d3.interpolateRgb(line, red)(w.red);
+      ctx.stroke();
+    };
+    (scene.wells ?? []).forEach((w) => {
+      const a = wellsFrom.get(w.key);
+      const mix = (k) => (a ? a[k] + (w[k] - a[k]) * t : w[k]);
+      const shown = { key: w.key, cx: mix("cx"), cy: mix("cy"), w: mix("w"), h: mix("h"),
+        red: a ? a.red + (w.red - a.red) * Math.min(1, ms / 400) : w.red };
+      next.set(w.key, shown);
+      paint(shown, a ? 1 : progress);
+    });
+    wellsFrom.forEach((w, key) => { if (!next.has(key)) paint(w, 1 - progress); });
+    ctx.globalAlpha = 1;
+    wellsNow = next;
+  }
+
   // The featured bird is a photo when large, and a ringed dot when small.
   function drawFeatured() {
     const i = featured.i;
     const [x, y, r] = [now.x[i], now.y[i], now.r[i]];
-    if (now.a[i] < 0.02 || (flying && sceneName === "hero")) return; // the flying picture stands in
+    if (now.a[i] < 0.02 || (flying && sceneName === "hero") || deckClass("deck-flying")) return; // the flying picture stands in
     ctx.globalAlpha = now.a[i];
-    const art = r > 14 ? pixelArt() : null;
+    const own = featured.sci === FEATURED; // the photo is the shoebill's
+    const art = r > 14 && own ? pixelArt() : null;
     if (art) {
       // A square plate in the status color, with the pixel-art photo fading in over it.
       ctx.imageSmoothingEnabled = false;
@@ -849,7 +1249,7 @@ function makeStory(section) {
     else ctx.arc(x, y, r, 0, 2 * Math.PI);
     ctx.fillStyle = STATUS[featured.status].color;
     ctx.fill();
-    if (r > 14 && photo.complete && photo.naturalWidth) {
+    if (r > 14 && own && photo.complete && photo.naturalWidth) {
       ctx.save();
       ctx.globalAlpha = now.a[i] * Math.min(1, (r - 14) / 40);
       ctx.beginPath();
@@ -861,7 +1261,7 @@ function makeStory(section) {
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(photo, cropX, cropY, side, side, x - r, y - r, 2 * r, 2 * r);
       ctx.restore();
-    } else if (r <= 14) {
+    } else if (r <= 14 || !own) {
       ctx.beginPath();
       if (SQUARE_DOTS) ctx.rect(x - h - 2.5, y - h - 2.5, 2 * h + 5, 2 * h + 5);
       else ctx.arc(x, y, r + 2.5, 0, 2 * Math.PI);
@@ -869,6 +1269,148 @@ function makeStory(section) {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+  }
+
+  // ---------- the "danger isn't even" page ----------
+  // Each time the page comes up: the headline appears big in the middle, then rises and
+  // shrinks; the lead-in line fades in; the two families fly forward from their spots in
+  // the faded grid behind; then their captions and the key appear.
+  const spot = section.querySelector(".step.spotlight");
+  const PHASES = ["s1", "s2", "s3", "s4", "s5"];
+  let spotTimers = [];
+  if (spot) {
+    spot.querySelector(".pair").innerHTML = SPOTLIGHT.map(([family, label]) => {
+      const list = byFamily.get(family);
+      const t = tally(list);
+      return `<figure class="fam" data-family="${family}">${familySvg(list)}
+        <figcaption><b>${esc(label)}</b><br><span class="n">${t.threat} of ${t.n} threatened</span><br><span class="rate">${pct(t.rate)}</span></figcaption></figure>`;
+    }).join("") + `<div class="key two">${KEYS.two}</div>`;
+  }
+  // Hovering (or tapping) a square names that species and its status.
+  if (spot) {
+    const tip = Object.assign(document.createElement("div"), { className: "tooltip", hidden: true });
+    spot.append(tip);
+    let hovered = null;
+    const hide = () => { tip.hidden = true; hovered?.classList.remove("on"); hovered = null; };
+    const show = (event) => {
+      const el = event.target.closest?.("[data-i]");
+      if (!el || !spot.classList.contains("s4")) return hide();
+      if (el !== hovered) {
+        hovered?.classList.remove("on");
+        hovered = el;
+        el.classList.add("on");
+        el.parentNode.append(el); // draw it on top, so its outline shows all round
+        const b = birds[+el.dataset.i];
+        tip.innerHTML = `<div class="t-name">${esc(b.name)}</div>
+          <div class="t-latin">${esc(b.sci)}</div>
+          <span class="status"><span class="dot" style="background:${STATUS[b.status].color}"></span>${STATUS[b.status].name}</span>
+          <div class="t-line">${b.threatened ? "Threatened" : "Not threatened"} · ${fmtMass(b.mass)}${b.island ? " · breeds only on islands" : ""}</div>`;
+        tip.hidden = false;
+      }
+      const box = spot.getBoundingClientRect();
+      const mx = event.clientX - box.left;
+      const my = event.clientY - box.top;
+      const w = tip.offsetWidth;
+      const h = tip.offsetHeight;
+      tip.style.left = `${Math.max(4, Math.min(box.width - w - 4, mx + 16 + w > box.width ? mx - w - 16 : mx + 16))}px`;
+      tip.style.top = `${Math.max(4, my + 16 + h > box.height ? my - h - 16 : my + 16)}px`;
+    };
+    const pair = spot.querySelector(".pair");
+    pair.addEventListener("pointermove", show);
+    pair.addEventListener("pointerdown", show);
+    pair.addEventListener("pointerleave", hide);
+  }
+  function spotlightReset() {
+    if (!spot) return;
+    spotTimers.forEach(clearTimeout);
+    spotTimers = [];
+    spot.classList.remove(...PHASES);
+    spot.querySelector(":scope > .tooltip").hidden = true;
+    spot.querySelectorAll(".fam svg").forEach((svg) => { svg.style.transition = svg.style.transform = svg.style.opacity = ""; });
+  }
+  function spotlightPlay() {
+    spotlightReset();
+    const h2 = spot.querySelector("h2");
+    h2.style.setProperty("--drop", `${spot.clientHeight / 2 - (h2.offsetTop + h2.offsetHeight / 2)}px`);
+    // It starts up to 1.6 times its final size, as long as it still fits across the screen.
+    h2.style.transform = "none";
+    const range = document.createRange();
+    range.selectNodeContents(h2);
+    const wide = range.getBoundingClientRect().width;
+    h2.style.transform = "";
+    h2.style.setProperty("--grow", Math.max(1, Math.min(1.6, (spot.clientWidth * 0.9) / wide)));
+    if (calm.matches) return spot.classList.add(...PHASES);
+    const at = (ms, fn) => spotTimers.push(setTimeout(fn, ms));
+    at(0, () => spot.classList.add("s1"));
+    at(1500, () => spot.classList.add("s2"));
+    at(2300, () => spot.classList.add("s3"));
+    at(2800, flyFamilies);
+    at(3900, () => spot.classList.add("s5"));
+  }
+  // Starts each big circle over its faded twin in the grid, then lets it glide into place.
+  function flyFamilies() {
+    const area = stage.getBoundingClientRect();
+    const k = area.width / stage.offsetWidth; // the backdrop's scale
+    spot.querySelectorAll(".fam").forEach((fig) => {
+      const svg = fig.querySelector("svg");
+      const from = scene.where?.(fig.dataset.family);
+      if (!from) return;
+      const to = svg.getBoundingClientRect();
+      const toR = (to.width * 100) / 208;
+      const dx = area.left + from.x * k - (to.left + to.width / 2);
+      const dy = area.top + from.y * k - (to.top + to.height / 2);
+      svg.style.transition = "none";
+      svg.style.transform = `translate(${dx}px, ${dy}px) scale(${(from.R * k) / toR})`;
+      svg.style.opacity = "0.3";
+      svg.getBoundingClientRect(); // apply the start before transitioning
+      svg.style.transition = "transform 1s cubic-bezier(.65, 0, .35, 1), opacity .6s";
+      svg.style.transform = "none";
+      svg.style.opacity = "1";
+    });
+    spot.classList.add("s4");
+  }
+
+  // ---------- headline-first steps ----------
+  // The headline shows up alone, big in the middle of the screen; then it glides into its
+  // place on the left and the chart forms (the scene change waits for it: HEADLINE_MS);
+  // then the key and the rest fade in.
+  const HEADLINE_MS = 1500;
+  let headTimers = [];
+  let pendingGo = null;
+  function headlineReset() {
+    headTimers.forEach(clearTimeout);
+    headTimers = [];
+    clearTimeout(pendingGo);
+    steps.forEach((el) => el.classList.remove("p1", "p2", "p3"));
+    section.classList.remove("hushed");
+  }
+  function headlinePlay(el) {
+    const h2 = el.querySelector("h2");
+    if (calm.matches || small.matches || "still" in el.dataset) { el.classList.add("p1", "p2", "p3"); return 0; }
+    // Measure the words (not the whole column) in their final place.
+    h2.style.transform = "none";
+    const range = document.createRange();
+    range.selectNodeContents(h2);
+    const words = range.getBoundingClientRect();
+    const own = h2.getBoundingClientRect();
+    h2.style.transform = "";
+    const cx = words.left + words.width / 2;
+    h2.style.setProperty("--ox", `${cx - own.left}px`);
+    h2.style.setProperty("--dx", `${window.innerWidth / 2 - cx}px`);
+    h2.style.setProperty("--dy", `${el.clientHeight / 2 - (h2.offsetTop + h2.offsetHeight / 2)}px`);
+    h2.style.setProperty("--grow", Math.max(1, Math.min(1.9, (window.innerWidth * 0.8) / words.width)));
+    // Timing (ms), per step if it says so: when the headline moves (data-move), when the
+    // rest fades in (data-rest) and when the chart starts to form (data-go).
+    const move = +(el.dataset.move ?? HEADLINE_MS);
+    const chart = +(el.dataset.go ?? move);
+    const rest = +(el.dataset.rest ?? chart + MOVE_MS + STAGGER_MS * 0.6);
+    const at = (ms, cls) => headTimers.push(setTimeout(() => el.classList.add(cls), ms));
+    section.classList.add("hushed"); // the chart behind dims while the headline is center stage
+    headTimers.push(setTimeout(() => section.classList.remove("hushed"), move));
+    at(0, "p1");
+    at(move, "p2");
+    at(rest, "p3");
+    return chart;
   }
 
   // ---------- tooltip ----------
@@ -882,6 +1424,7 @@ function makeStory(section) {
     const group = scene.area?.(mx, my);
     const b = scene.area ? null : finder.find(mx, my, 12);
     if (!group && !b) return hideTip();
+    tooltip.classList.toggle("fit", !!group); // a group's tip is short: the box shrinks to fit it
     if (group) tooltip.innerHTML = group;
     else showBird(b);
     tooltip.hidden = false;
@@ -926,7 +1469,7 @@ function makeStory(section) {
     fly();
   }
   function fly() {
-    if (!titleArt || !scene) return;
+    if (!titleArt || !scene || DECK) return;
     const end = section.offsetTop; // the scroll position of the bird's page
     // Within 2px counts as landed: with display scaling, scrolling can stop a fraction short.
     const p = end > 0 && end - window.scrollY > 2 ? Math.min(1, Math.max(0, window.scrollY / end)) : 1;
@@ -976,26 +1519,65 @@ function makeStory(section) {
         if (!entry.isIntersecting) continue;
         if (document.documentElement.classList.contains("gliding")) continue; // flying past on the way to the atlas
         steps.forEach((step) => step.classList.toggle("active", step === entry.target));
-        if (entry.target.dataset.scene !== sceneName) go(entry.target.dataset.scene);
+        if (spot) (entry.target === spot ? spotlightPlay : spotlightReset)();
+        headlineReset();
+        const next = opening(entry.target.dataset.scene);
+        // A headline-first step keeps the old chart until its headline has moved into place.
+        const wait = entry.target.matches(".headline-first") && headlinePlay(entry.target);
+        if (next === sceneName) continue;
+        // data-then: more scenes this step moves through on its own, "scene:ms,scene:ms".
+        const then = (entry.target.dataset.then ?? "").split(",").filter(Boolean).map((p) => p.split(":"));
+        if (then.length && calm.matches) { go(then.at(-1)[0]); continue; }
+        if (wait) pendingGo = setTimeout(() => go(next), wait);
+        else go(next);
+        then.forEach(([name, ms]) => headTimers.push(setTimeout(() => go(name), wait + +ms)));
       }
     }, { rootMargin: small.matches ? "-80% 0px -19% 0px" : "-60% 0px -39% 0px" });
     steps.forEach((step) => watcher.observe(step));
   }
   small.addEventListener("change", watch);
 
-  new ResizeObserver(() => {
+  // Sizes the canvas to the stage; false if nothing changed.
+  function fitCanvas() {
     const W = stage.clientWidth;
     const H = stage.clientHeight;
-    if (!W || !H || (W === box.W && H === box.H)) return;
+    if (!W || !H || (W === box.W && H === box.H)) return false;
     box = { W, H };
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     notes.attr("viewBox", [0, 0, W, H]);
+    return true;
+  }
+  new ResizeObserver(() => {
+    if (!fitCanvas()) return;
     go(sceneName, false);
     paintTitleArt();
   }).observe(stage);
   photo.addEventListener("load", () => scene && draw());
+  // cards.js: the picked card is landing in its dot, or has left it (scrolling back up).
+  window.addEventListener("deck-change", () => {
+    const want = opening("crowd");
+    if (steps[0].classList.contains("active") && (sceneName === "crowd" || sceneName === "arrive") && want !== sceneName) go(want);
+    else if (scene) draw();
+  });
+  // ... and where that dot is: in the crowd, on the stage as it will be once the story's
+  // first page is up. cards.js asks with a "featured-spot" event and reads its detail.
+  let spotCache = null;
+  window.addEventListener("featured-spot", (event) => {
+    if (!box.W) return;
+    const key = `${box.W}x${box.H}:${featured.sci}`;
+    if (spotCache?.key !== key) {
+      const s = withMargin(SCENES.arrive, box);
+      spotCache = { key, x: s.x[featured.i], y: s.y[featured.i], r: s.r[featured.i] };
+    }
+    const h = SQUARE_DOTS ? spotCache.r * 0.9 : spotCache.r; // the dot's half-width, as drawn
+    Object.assign(event.detail, { stage, x: spotCache.x, y: spotCache.y, half: h, square: SQUARE_DOTS });
+  });
+  // cards.js: the reader picked a bird to follow.
+  window.addEventListener("feature-bird", (event) => {
+    if (setFeatured(event.detail)) go(sceneName, false);
+  });
 
   steps[0].classList.add("active");
   section.classList.add("ready");

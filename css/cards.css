@@ -1,0 +1,270 @@
+/* The bird cards at the start of cards.html (draft; js/cards.js). Uses theme.css's colors. */
+
+/* ---------- the pages ----------
+   Two screens tall. The screen (.deck-stage) stays pinned for both; the markers are the
+   two places the page stops. */
+.deck { position: relative; height: 200vh; height: 200svh; }
+.deck-page {
+  position: absolute; left: 0; right: 0; height: 100vh; height: 100svh; pointer-events: none;
+  scroll-snap-align: start; scroll-snap-stop: always;
+}
+#reveal { top: 0; }
+.deck-page { scroll-margin-top: calc(0px - var(--pin, 0px)); } /* full-screen pages, even on phones */
+#choose { top: 100vh; top: 100svh; }
+.deck-stage { position: sticky; top: 0; height: 100vh; height: 100svh; }
+.deck-layer { position: absolute; inset: 0; }
+.deck-layer.reveal { pointer-events: none; }
+.deck-layer.choose { display: flex; flex-direction: column; align-items: center; }
+
+/* "Item acquired": a lead line at the top, the big card a little right of center with light
+   rays behind it, its name on the left. Used by the favourite's page and the pick screen. */
+.acquire {
+  --big-h: min(62vh, 560px); --big-w: calc(var(--big-h) / 1.4);
+  position: relative; width: 100%; min-height: 100vh; min-height: 100svh;
+  display: grid; grid-template-columns: 1fr var(--big-w) 1fr; align-items: center;
+}
+.acq-lead {
+  position: absolute; z-index: 3; top: clamp(28px, 7vh, 64px); left: 0; right: 0; margin: 0; text-align: center;
+  font-family: var(--pixel); font-size: clamp(16px, 1.8vw, 26px); color: var(--ink-2);
+}
+.acq-lead.small { font-size: clamp(12px, 1.1vw, 16px); letter-spacing: .04em; }
+.acq-stage { grid-column: 2; grid-row: 1; position: relative; width: var(--big-w); height: var(--big-h); translate: 14% 0; }
+.card-slot { position: absolute; inset: 0; z-index: 1; }
+.card-slot > .bird-card { width: 100%; height: 100%; }
+.acq-name {
+  position: relative; z-index: 3; /* in front of the rays and glow */
+  grid-column: 1; grid-row: 1; justify-self: end; margin: 0 clamp(8px, 1vw, 24px) 0 0; max-width: 100%; text-align: left;
+  font-family: var(--pixel); font-weight: 400; font-size: clamp(22px, min(3.8vw, calc(26vw / var(--len, 8))), 58px);
+  line-height: 1.25; text-shadow: .08em .08em 0 var(--mid); overflow-wrap: break-word;
+}
+
+/* light rays turning slowly behind the card, a glow, and a few twinkles */
+.acq-rays {
+  position: absolute; left: 50%; top: 50%; z-index: 0; width: 280%; aspect-ratio: 1; pointer-events: none;
+  translate: -50% -50%; scale: .3; opacity: 0;
+  background: repeating-conic-gradient(from 0deg, rgba(229, 237, 196, .9) 0deg 6deg, rgba(229, 237, 196, 0) 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 0 14%, transparent 56%); mask: radial-gradient(circle, #000 0 14%, transparent 56%);
+  transition: opacity .5s, scale .8s cubic-bezier(.2, 1.5, .4, 1);
+  animation: rays-turn 30s linear infinite;
+}
+.acq-stage::before {
+  content: ""; position: absolute; inset: -30%; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .6s;
+  background: radial-gradient(circle, rgba(243, 247, 226, .95) 0 22%, rgba(229, 237, 196, 0) 62%);
+}
+.landed .acq-rays { opacity: 1; scale: 1; }
+.landed.acq-stage::before { opacity: 1; }
+@keyframes rays-turn { to { rotate: 360deg; } }
+.acq-sparks { position: absolute; inset: -12%; z-index: 2; pointer-events: none; }
+.acq-sparks i {
+  position: absolute; width: 22px; height: 22px; scale: 0; background: #f6f9e6;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); /* a 4-point star */
+  filter: drop-shadow(2px 2px 0 var(--mid));
+}
+.landed .acq-sparks i { animation: twinkle 1.8s ease-in-out infinite; }
+.acq-sparks i:nth-child(1) { left: 2%; top: 8%; animation-delay: .1s; }
+.acq-sparks i:nth-child(2) { right: 0; top: 22%; width: 30px; height: 30px; animation-delay: .7s; }
+.acq-sparks i:nth-child(3) { left: -6%; top: 58%; width: 16px; height: 16px; animation-delay: 1.1s; }
+.acq-sparks i:nth-child(4) { right: -4%; bottom: 12%; animation-delay: .4s; }
+.acq-sparks i:nth-child(5) { left: 30%; top: -4%; width: 16px; height: 16px; animation-delay: 1.4s; }
+.acq-sparks i:nth-child(6) { left: 58%; bottom: -5%; width: 26px; height: 26px; animation-delay: .9s; }
+@keyframes twinkle { 0%, 100% { scale: 0; rotate: 0deg; } 45% { scale: 1; rotate: 45deg; } 60% { scale: 1; } }
+
+/* ---------- one card ----------
+   Sizes are in cqw (hundredths of the card's width), so a card looks the same at any size.
+   --c (0 to 1) is how much of the card's frame shows: 0 is just the picture, edge to edge,
+   which is how the title page's picture starts its flight. */
+.bird-card {
+  --c: 1; --status: var(--lc);
+  position: relative; width: 200px; aspect-ratio: 5 / 7; container-type: size; perspective: 1400px; text-align: left;
+}
+.card-float, .card-spin { position: absolute; inset: 0; transform-style: preserve-3d; }
+.card-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card-face.front {
+  background: var(--hi);
+  border: calc(var(--c) * 2.4cqw) solid var(--ink);
+  box-shadow: inset 0 0 0 calc(var(--c) * 1.8cqw) var(--status), inset 0 0 0 calc(var(--c) * 2.6cqw) var(--hi);
+}
+.card-art {
+  position: absolute; left: calc(var(--c) * 5cqw); right: calc(var(--c) * 5cqw); top: calc(var(--c) * 20cqw);
+  height: calc(100cqh - var(--c) * (100cqh - 60cqw));
+  background: var(--paper-2); outline: calc(var(--c) * .9cqw) solid var(--ink);
+}
+.card-art { overflow: hidden; }
+.card-art canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.card-art canvas.main { object-fit: contain; }
+.card-art canvas.backdrop { inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(2.4cqw) saturate(.8); opacity: .85; }
+.card-art.cover canvas.main { object-fit: cover; object-position: var(--focus, 50% 50%); }
+.card-art.cover canvas.backdrop { display: none; }
+.card-none { position: absolute; inset: 0; display: none; place-items: center; font-family: var(--sans); font-size: 6cqw; color: var(--muted); }
+.card-art.none .card-none { display: grid; }
+.card-art:not(.ready) canvas { visibility: hidden; }
+/* everything but the picture fades in once the frame is mostly there */
+.card-top, .card-type, .card-stats, .card-latin { z-index: 2; opacity: calc(var(--c) * 3 - 2); } /* in front of the shine */
+.card-top {
+  position: absolute; top: 3cqw; left: 5cqw; right: 5cqw; height: 10cqw;
+  display: flex; align-items: center; justify-content: space-between; gap: 2cqw;
+}
+.card-name {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-family: var(--sans); font-size: min(9.5cqw, calc(108cqw / var(--name-len, 10))); line-height: 1; color: var(--ink);
+}
+/* status as health: pixel hearts, filled in the status color; the lost ones are empty */
+.card-hearts { flex: none; display: flex; gap: .7cqw; filter: drop-shadow(.4cqw .4cqw 0 var(--ink)); }
+.heart {
+  width: 4.2cqw; height: 3.6cqw; background: rgba(16, 35, 15, .2);
+  /* a 7 x 6 pixel heart */
+  clip-path: polygon(14.3% 0, 42.9% 0, 42.9% 16.7%, 57.1% 16.7%, 57.1% 0, 85.7% 0, 85.7% 16.7%, 100% 16.7%, 100% 50%,
+    85.7% 50%, 85.7% 66.7%, 71.4% 66.7%, 71.4% 83.3%, 57.1% 83.3%, 57.1% 100%, 42.9% 100%, 42.9% 83.3%, 28.6% 83.3%,
+    28.6% 66.7%, 14.3% 66.7%, 14.3% 50%, 0 50%, 0 16.7%, 14.3% 16.7%);
+}
+.heart.full { background: var(--heart-red, #e3342f); } /* always red, like a game's health bar */
+.card-type {
+  position: absolute; top: 83cqw; left: 5cqw; right: 5cqw; padding-bottom: 1.4cqw; border-bottom: .6cqw dashed var(--rule);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-family: var(--sans); font-size: calc(min(6cqw, calc(140cqw / var(--type-len, 22))) * var(--fit, 1)); line-height: 1.1; color: var(--ink-2);
+}
+.card-stats { position: absolute; top: 93cqw; left: 5cqw; right: 5cqw; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6cqw 4cqw; }
+.card-stats > div:first-child, .card-stats > .eggs-row { grid-column: 1 / -1; }
+/* clutch size: one little egg per egg; the faded ones are the top of the usual range */
+.eggs { --egg: 5.4cqw; display: flex; align-items: flex-end; gap: calc(var(--egg) * .22); padding-top: .8cqw; }
+.eggs.many { --egg: 4.2cqw; } /* big clutches: smaller eggs, so they fit on one line */
+.egg {
+  flex: none; width: var(--egg); height: calc(var(--egg) * 1.3); box-sizing: border-box;
+  border: max(1px, calc(var(--egg) * .12)) solid var(--ink-2);
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; /* narrower at the top */
+  background: radial-gradient(circle at 34% 30%, #fff 0 16%, #fbf5da 22%, #e9dcab 100%);
+  box-shadow: inset calc(var(--egg) * -.08) calc(var(--egg) * -.1) 0 rgba(120, 100, 40, .18);
+}
+.egg.maybe { opacity: .35; }
+.eggs b { font-family: var(--sans); font-size: 5cqw; line-height: 1; font-weight: 400; }
+.card-stats dt { font-family: var(--pixel); font-size: 2.8cqw; line-height: 1.2; color: var(--muted); }
+.card-stats dd { margin: .6cqw 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--sans); font-size: 6.6cqw; line-height: 1; color: var(--ink); }
+/* the Latin name, just under the common name */
+.card-latin { position: absolute; left: 5cqw; right: 5cqw; top: 12.8cqw; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--sans); font-style: italic; font-size: 5.4cqw; line-height: 1.25; color: var(--muted); } /* room for descenders (the p in Balaeniceps) */
+/* small cards (phones): just the picture, name and status */
+@container (max-width: 150px) {
+  .card-type, .card-stats { display: none; }
+  .card-art { top: 23cqw; height: calc(100cqh - 28cqw); } /* the picture takes the stats' room */
+  .card-name { font-size: min(11cqw, calc(170cqw / var(--name-len, 10))); }
+  .card-top { flex-wrap: wrap; align-content: flex-start; height: auto; row-gap: 1.6cqw; }
+  .card-name { flex: 1 1 100%; }
+  .card-hearts { gap: .9cqw; }
+  .heart { width: 5.6cqw; height: 4.8cqw; }
+  .card-latin { display: none; } /* the hearts take its line */
+}
+
+/* the shine: a glint that sweeps across big cards, and a holo sheen under the pointer */
+.card-shine {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+  background:
+    linear-gradient(110deg, transparent 40%, rgba(255, 255, 240, .42) 48%, rgba(255, 255, 240, .06) 54%, transparent 60%) 130% 0 / 320% 100% no-repeat,
+    repeating-linear-gradient(115deg, rgba(255, 140, 140, .1) 0, rgba(255, 230, 130, .1) 6%, rgba(140, 255, 190, .1) 12%, rgba(140, 190, 255, .1) 18%, rgba(230, 150, 255, .1) 24%, rgba(255, 140, 140, .1) 30%) var(--mx, 50%) var(--my, 50%) / 240% 240%;
+}
+.bird-card.resting .card-shine { opacity: 1; animation: glint 2.8s ease-in-out .4s infinite; }
+.hand-card:hover .card-shine, .hand-card:focus-visible .card-shine {
+  opacity: 1;
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 240, .35), rgba(255, 255, 240, 0) 40%),
+    repeating-linear-gradient(115deg, rgba(255, 140, 140, .1) 0, rgba(255, 230, 130, .1) 6%, rgba(140, 255, 190, .1) 12%, rgba(140, 190, 255, .1) 18%, rgba(230, 150, 255, .1) 24%, rgba(255, 140, 140, .1) 30%) var(--mx, 50%) var(--my, 50%) / 240% 240%;
+}
+@keyframes glint { 0% { background-position: 130% 0, 0% 0%; } 55%, 100% { background-position: -30% 0, 100% 100%; } }
+
+/* the back: a dark checker with the site's name */
+.card-face.back {
+  transform: rotateY(180deg); display: grid; place-items: center;
+  border: 2.4cqw solid var(--ink);
+  background: repeating-conic-gradient(var(--ink-2) 0 25%, var(--ink) 0 50%) 0 0 / 10cqw 10cqw;
+}
+.card-face.back span {
+  padding: 5cqw 4cqw; border: .9cqw solid var(--mid); background: var(--ink); text-align: center;
+  font-family: var(--pixel); font-size: 6cqw; line-height: 1.5; color: var(--hi);
+}
+
+/* the flying card (title page -> favourite -> hand) */
+.bird-card.flyer { position: fixed; z-index: 60; pointer-events: none; }
+.bird-card.flyer[hidden] { display: none; }
+/* picking our favourite on the "You've selected" screen */
+.acq-correct { display: block; margin-top: .55em; font-size: max(13px, .34em); line-height: 1.2; letter-spacing: 0; text-shadow: none; color: var(--ink-2); }
+/* shrinking into its dot in the story: the picture takes on the dot's color (--dot, 0 to 1) */
+.bird-card.flyer .card-face.front::after { content: ""; position: absolute; inset: 0; z-index: 3; background: var(--status); opacity: var(--dot, 0); }
+/* landed: a little pop, then it hovers */
+.bird-card.resting .card-float { animation: pop .5s cubic-bezier(.2, 1.8, .4, 1), bob 3.2s ease-in-out .5s infinite; }
+@keyframes pop { from { scale: .9; } }
+@keyframes bob { 50% { translate: 0 -2.4%; } }
+
+/* ---------- the hand ---------- */
+/* the question and the selected bird's name at the top; the cards and button centered below */
+.choose { justify-content: flex-start; gap: clamp(10px, 2vh, 20px); padding: clamp(28px, 6vh, 56px) 0 clamp(20px, 4vh, 40px); }
+.choose-title {
+  max-width: 44em; margin: 0; text-align: center; text-wrap: balance;
+  font-family: var(--pixel); font-weight: 400; font-size: clamp(13px, 1.35vw, 20px); line-height: 1.7; color: var(--ink);
+}
+.choose-name {
+  display: flex; align-items: baseline; gap: .5em; min-height: 1.4em; margin: 0;
+  font-family: var(--pixel); font-size: clamp(20px, 2.5vw, 36px); line-height: 1.3; text-shadow: .08em .08em 0 var(--mid);
+}
+.choose-name .pre { font-size: .42em; color: var(--ink-2); text-shadow: none; }
+.choose-name.hovering .pre { display: none; }
+.hand {
+  --w: min(15vw, 210px, calc((100svh - 330px) / 1.4));
+  display: flex; justify-content: center; gap: clamp(10px, 1.6vw, 28px); margin: auto 0 6px;
+}
+.hand-card {
+  position: relative; width: var(--w); padding: 0; border: 0; background: none; cursor: pointer; color: inherit;
+  transition: transform .25s cubic-bezier(.2, 1.4, .4, 1);
+}
+.hand-card .bird-card { width: 100%; }
+.hand-card .card-float { transition: transform .15s; }
+.hand-card:hover, .hand-card:focus-visible { z-index: 2; transform: translateY(-5%) scale(1.16); outline: none; }
+.hand-card:hover .card-float, .hand-card:focus-visible .card-float { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.hand-card:focus-visible .bird-card { outline: 3px dashed var(--ink); outline-offset: 6px; }
+.hand-card.waiting .bird-card, .hand-card.away .bird-card { visibility: hidden; } /* the flying card stands in for it */
+.hand-card.picked::before {
+  content: "★ Selected"; position: absolute; left: 50%; bottom: calc(100% + 8px); translate: -50% 0; white-space: nowrap;
+  font-family: var(--pixel); font-size: clamp(8px, .7vw, 11px); color: var(--ink);
+}
+.more, .acq-actions button {
+  padding: 12px 18px; border: 4px solid var(--ink); background: var(--hi); cursor: pointer; color: var(--ink);
+  font-family: var(--pixel); font-size: clamp(10px, .95vw, 14px); line-height: 1.4;
+  box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 #f3f7e2;
+  transition: translate .12s;
+}
+.more { margin-bottom: auto; }
+.more:hover, .more:focus-visible, .acq-actions button:hover, .acq-actions button:focus-visible { translate: -2px -2px; box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 #f3f7e2, 4px 4px 0 var(--ink); outline: none; }
+
+/* ---------- the pick screen ---------- */
+.acquired {
+  position: fixed; inset: 0; z-index: 300; overflow: auto; opacity: 0; transition: opacity .35s;
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(0deg, rgba(16, 35, 15, .035) 0 2px, transparent 2px 4px);
+}
+.acquired.on { opacity: 1; }
+.acquired .acquire { box-sizing: border-box; padding: 0 clamp(20px, 4.5vw, 72px); } /* the page's side margins */
+.acquired[hidden] { display: none; }
+.acq-actions {
+  position: absolute; right: clamp(20px, 4vw, 64px); bottom: clamp(24px, 6vh, 56px);
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+}
+.acq-actions .yes { background: var(--ink); color: var(--hi); box-shadow: inset -4px -4px 0 var(--ink-2), inset 4px 4px 0 var(--muted); }
+.acq-actions button::before { content: "▶ "; visibility: hidden; }
+.acq-actions button:hover::before, .acq-actions button:focus-visible::before { visibility: visible; }
+.acq-credit {
+  position: absolute; left: clamp(20px, 4vw, 64px); bottom: clamp(24px, 6vh, 56px); max-width: 32em; margin: 0;
+  font-family: var(--sans); font-size: 15px; color: var(--muted);
+}
+.acq-credit a { color: inherit; }
+
+/* ---------- phones ---------- */
+@media (max-width: 700px) {
+  .acquire { --big-h: min(50svh, 420px); grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; justify-items: center; gap: 18px; padding: 90px 0 150px; }
+  .acq-stage { grid-column: 1; grid-row: 1; translate: none; }
+  .acq-name { grid-column: 1; grid-row: 2; justify-self: center; margin: 0; text-align: center; font-size: clamp(20px, calc(80vw / var(--len, 8)), 36px); }
+  .acq-actions { left: 20px; right: 20px; bottom: 24px; }
+  .acq-credit { display: none; }
+  .hand { --w: 27vw; flex-wrap: wrap; row-gap: 26px; max-width: 92vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acq-rays, .acq-sparks i, .bird-card.resting .card-float, .bird-card.resting .card-shine { animation: none !important; }
+  .hand-card, .acquired { transition: none; }
+}

@@ -1,5 +1,5 @@
 // One scroll, one page: however hard you scroll, the story moves one page and stops.
-// A page is the title, a story step, the takeaway, or the atlas section. Once the
+// A page is the title, a page of bird cards (cards.html), a story step, the takeaway, or the atlas section. Once the
 // atlas section is reached, everything below its top scrolls normally.
 //
 // Scrolling again moves straight on, even if the page is still sliding or its dots are
@@ -15,7 +15,7 @@ const TURN_MS = 200;     // shortest time between page turns; raise it to slow r
 const MIN_PX = 4;        // ignore smaller nudges (one slow mouse-wheel click can be just 4px)
 const MIN_AGAIN_PX = 10; // the same, for a new flick with no pause before it
 
-const pages = [...document.querySelectorAll(".title-page, .step, .takeaway, .explore")]; // .explore is last
+const pages = [...document.querySelectorAll(".title-page, .deck-page, .step, .takeaway, .explore")]; // .explore is last
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Where the page can stop. Text too tall for the screen gets extra stops, so all of it
@@ -69,6 +69,7 @@ function finishSlide() {
   slide = null;
 }
 // Leave scrolling alone while a bird's profile is open or the reader has zoomed in.
+// (cards.js uses the same pf-lock class while a picked card is on show.)
 const isOff = () => document.documentElement.classList.contains("pf-lock") || window.visualViewport?.scale > 1.01;
 
 // ---------- trackpad & mouse wheel ----------
