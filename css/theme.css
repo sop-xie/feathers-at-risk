@@ -182,8 +182,6 @@ a { color: var(--ink); }
 .legend .key-title { font-size: 10.5px; line-height: 1.6; color: var(--ink); }
 .legend .group-label { font-family: var(--sans); font-size: 16px; letter-spacing: .06em; }
 .legend .group { border-color: var(--ink) !important; }
-.legend .ramp { border-radius: 0; box-shadow: 0 0 0 2px var(--ink); image-rendering: pixelated; }
-.legend .ramp-avg { background: var(--ink); width: 3px; }
 .cmp-title { font-size: 10px; line-height: 1.6; }
 .cmp-track { background: var(--paper-2); box-shadow: inset 0 0 0 2px var(--ink-2); }
 .cmp-fill { background: var(--mid); border-radius: 0; }
@@ -210,7 +208,6 @@ a { color: var(--ink); }
 .search-tag { font-family: var(--sans); font-size: 15px; letter-spacing: .04em; background: var(--paper-2); border-radius: 0; padding: 1px 6px; }
 .crumbs { font-size: 17px; padding: 4px 12px; }
 .crumbs button { color: var(--ink-2); text-decoration-color: var(--ink-2); border-radius: 0; }
-.crumbs-hint { color: var(--ink-2); }
 
 circle.order { fill: var(--paper-2); stroke: var(--rule); }
 circle.family { fill: var(--hi); stroke: var(--rule); }
@@ -262,7 +259,6 @@ circle.leaf.faded { opacity: .32; }
 .title-page, .step.chapter { background: transparent; }
 .step.chapter { background: var(--paper); }
 .body { color: var(--ink); }
-.writeup { border-bottom: 3px dashed var(--rule); }
 /* short laptop screens: a bit less text, so the longest step boxes still fit */
 @media (min-width: 861px) and (max-height: 800px) {
   .step p, .step ul { font-size: 19px; }

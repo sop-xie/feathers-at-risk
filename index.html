@@ -193,10 +193,7 @@
   <header class="lead-in" id="atlas-intro">
     <p class="kicker">Explore the atlas</p>
     <h2>Now it’s your turn.</h2>
-    <p class="dek">
-      Each circle below is an order of birds, shaded by the share of its species that are
-      threatened. Click a circle to zoom into its families, then into individual species.
-    </p>
+    <p class="dek">Orders open into families, then species.</p>
   </header>
 
   <figure class="atlas">
@@ -249,12 +246,8 @@
     </details>
 
     <figcaption class="source">
-      <span class="how">Click a group, or pinch out over it, to zoom in; species appear once you open a family. Hover over a species to enlarge it, and click it for its full profile. Pinch in, click the background or press Esc to step back out. Use the search box to jump to any bird, family or order.
-        Picking a trait keeps only the families with at least one such bird; their other species stay, faded, for comparison.</span>
-      Threatened means Vulnerable, Endangered or Critically Endangered; percentages
-      count living species only. Circle area counts species, not individual birds.
-      Source: AVONET (Tobias et al., 2022); BIRDBASE (Şekercioğlu et al., 2025);
-      IUCN Red List, 2024.
+      Threatened = Vulnerable, Endangered, or Critically Endangered (living species).
+      Circle area = species count. Source: AVONET (2022), BIRDBASE (2025), IUCN Red List (2024).
     </figcaption>
   </figure>
 
@@ -270,10 +263,7 @@
     </p>
     <p>
       The scrolling charts cover the <b data-stat="living">10,922</b> living species with enough
-      data to have a Red List status. “Specialized” means the top quarter on
-      BIRDBASE’s diet and habitat specialization index. Many species have no
-      recorded clutch size; we count those as not laying a single egg, so some
-      may have one more risk trait than shown. In the atlas, gray rings mark
+      data to have a Red List status. In the atlas, gray rings mark
       the 12 species in the data already extinct or surviving only in captivity;
       species flagged “possibly extinct” stay Critically Endangered, as the Red
       List lists them.
@@ -286,67 +276,8 @@
       via Wikimedia Commons
       (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>),
       extended at the sides with a blurred mirror of its edges and cropped to a circle.
+      Code &amp; data: <a href="https://github.com/sop-xie/feathers-at-risk">sop-xie/feathers-at-risk</a>.
     </p>
-
-    <section class="writeup" id="writeup">
-      <h2>Project Prototype Writeup</h2>
-
-      <h3>What have you done so far?</h3>
-      <p>
-        In this project, we wanted to see which bird species are threatened
-        with extinction, and whether that comes down to their traits or to the
-        families they belong to. We started by merging two bird databases into
-        one table of about 10,900 species. AVONET gave us body measurements,
-        habitat, and diet, while BIRDBASE gave us each species' 2024 IUCN Red
-        List status, whether it breeds only on islands, and its clutch size.
-        The first name join silently dropped every species whose genus or
-        spelling was different between the two sources, so we built a reviewed
-        name-fix table and a script that rebuilds the merged file from the raw
-        downloads. The main visualization is a zoomable D3 circle pack where
-        orders open into families and families open into species, and each
-        group is shaded by the share of its species that are threatened.
-        Clicking on a species opens a profile with a Wikipedia photo, its
-        traits, and a map of where it has been recorded in GBIF. The buttons
-        above the chart let you pick out seabirds, island-only breeders, birds
-        over 1 kg, or flightless birds, which fades every bird that doesn't
-        match and compares the matching birds' threatened share with everyone
-        else's. Before landing on the atlas, we sketched a few other designs,
-        including a taxonomic tree and some other chart variations. We went
-        with the circle pack because it was the only design that let readers
-        compare species within a single family.
-      </p>
-
-      <h3>What will be the most challenging part of our project to design, and why?</h3>
-      <p>
-        The hardest part to design is going to be separating the effect of a
-        trait from the effect of a family. Close relatives tend to share both
-        their traits and their risk, so a chart showing that heavy birds are
-        more threatened might really just be showing that a few heavy-bird
-        families, like albatrosses, are in trouble. This shows up in our data,
-        since breeding only on islands predicts risk inside 68 of 81 families,
-        but body mass only does so in 50 of 88. To test body size inside
-        families in the story, we say a family "leans heavy" if a threatened
-        species is heavier than a non-threatened relative at least 2 times out
-        of 3. We compare every threatened species in the family with every
-        species that isn't threatened, and we only test families with at least
-        three of each. By that rule, only 19 of the 89 families we could test
-        lean heavy, and the other 70, including pigeons and doves, don't.
-        The atlas already groups
-        species by family, but we still need the filters and annotations to
-        point readers toward the pattern inside each family instead of just
-        the overall color. Our second challenge is the scrollytelling we have
-        planned, where all of the roughly 10,900 species dots move between
-        layouts. Animating that many SVG circles at once already slowed our
-        filter clicks down by one to three seconds. So we will most likely move
-        those transitions to canvas, and the catch is that hover and click
-        still have to work once the dots are drawn there.
-      </p>
-
-      <p class="repo">
-        Our code and data are on GitHub at
-        <a href="https://github.com/sop-xie/feathers-at-risk">sop-xie/feathers-at-risk</a>.
-      </p>
-    </section>
   </article>
   </div>
 </main>

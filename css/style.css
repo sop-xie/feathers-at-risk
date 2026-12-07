@@ -72,7 +72,6 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
   .atlas-info .cmp-row { grid-template-columns: 1fr 36px; gap: 2px 8px; margin: 6px 0; }
   .atlas-info .cmp-lab { grid-column: 1 / -1; }
   .atlas-body .legend { flex-direction: column; align-items: stretch; gap: 24px; padding-top: 18px; border-top: 1px solid var(--rule); }
-  .atlas-body .legend .ramp, .atlas-body .legend .ramp-ticks, .atlas-body .legend .ramp-ends { width: 100%; }
   .atlas-body .legend .key-items { flex-direction: column; align-items: flex-start; gap: 7px; }
   .atlas-body .legend .group { gap: 7px; padding-left: 10px; border-left: 1.5px solid var(--ink-2); }
   .atlas-body .legend .group-label { border: 0; padding: 0; text-align: left; }
@@ -91,18 +90,9 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
 }
 .legend .group-items { display: inline-flex; gap: 14px; }
 .legend:has(> .key) { gap: 14px 40px; } /* two-key legend (atlas); the tree keeps the old spacing */
-.legend .key { display: inline-flex; flex-direction: column; gap: 5px; transition: opacity .25s; }
-.legend .key.dim { opacity: .42; }
+.legend .key { display: inline-flex; flex-direction: column; gap: 5px; }
 .legend .key-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .legend .key-items { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
-.legend .ramp { position: relative; display: block; width: 260px; height: 12px; border-radius: 2px; }
-.legend .ramp-avg { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); transform: translateX(-50%); }
-.legend .ramp-ticks { position: relative; width: 260px; height: 16px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.legend .ramp-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.legend .ramp-ticks span.avg { font-weight: 700; color: var(--ink); }
-.legend .ramp-ticks span:first-child { transform: none; }
-.legend .ramp-ticks span:last-child { transform: translateX(-100%); }
-.legend .ramp-ends { display: flex; justify-content: space-between; width: 260px; margin-top: 2px; font-size: 12px; color: var(--muted); }
 
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
 
@@ -193,7 +183,6 @@ h1 { margin: 0 0 14px; font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; li
   box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
 }
 .crumbs:empty { display: none; }
-.crumbs-hint { color: var(--muted); }
 .crumbs button { padding: 4px 6px; margin: -4px -2px; border: none; border-radius: 4px; background: none; font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: #bbb; text-underline-offset: 2px; cursor: pointer; }
 .crumbs button:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .crumbs .sep { margin: 0 6px; }
@@ -248,7 +237,6 @@ circle.leaf.faded { opacity: .26; }
 .tooltip .t-name { font-size: 15px; font-weight: 700; color: var(--ink); }
 .tooltip .t-latin { font-family: var(--serif); font-style: italic; color: var(--muted); margin-bottom: 6px; }
 .tooltip .t-line { margin-top: 4px; }
-.tooltip .t-hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
 .status .dot { width: 10px; height: 10px; border-radius: 50%; }
 .status .dot.ring { background: transparent !important; border: 2.5px solid var(--ex); }
@@ -295,17 +283,12 @@ circle.leaf.faded { opacity: .26; }
 .species-list .dot.ring { background: transparent !important; border: 2.5px solid var(--ex); }
 
 .source { max-width: 760px; margin: 14px auto 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.source .how { display: block; margin-bottom: 4px; color: var(--ink-2); }
 
 /* ---------- article ---------- */
 .body { margin-top: 48px; font-size: 19px; line-height: 1.6; }
 .body h2 { margin: 36px 0 8px; font-family: var(--sans); font-size: 20px; font-weight: 700; }
 .body p { margin: 0 0 16px; }
 .body h3 { margin: 24px 0 6px; font-family: var(--sans); font-size: 17px; font-weight: 600; }
-/* prototype checkpoint writeup; sits above the article text for now */
-.writeup { padding-bottom: 20px; margin-bottom: 8px; border-bottom: 1px solid var(--rule); }
-.writeup .repo { font-family: var(--sans); font-size: 15px; color: var(--ink-2); }
-.writeup .repo a { color: var(--ink); text-underline-offset: 2px; }
 .link-button {
   padding: 0; border: none; background: none; cursor: pointer;
   font: 600 16px var(--sans); color: var(--cr); text-decoration: underline; text-underline-offset: 3px;

@@ -478,8 +478,7 @@ function speciesTip(b) {
   return `<div class="t-name">${esc(b.name)}</div>
     <div class="t-latin">${esc(b.sci)}</div>
     ${statusLine(b)}
-    <div class="t-line">${fmtMass(b.mass)} · ${esc(b.habitat)}${b.island ? " · breeds only on islands" : ""}</div>
-    <div class="t-hint">Click for its full profile</div>`;
+    <div class="t-line">${fmtMass(b.mass)} · ${esc(b.habitat)}${b.island ? " · breeds only on islands" : ""}</div>`;
 }
 
 function mixBar(s) {
@@ -499,7 +498,7 @@ function groupTip(node) {
     const f = stats(node);
     html += `<div class="t-line">${f.living ? `${pct(f.rate)} of its ${FILTERS[filterKey].label} (${f.threat} of ${f.living})` : `No ${FILTERS[filterKey].label}`}</div>`;
   }
-  return html + '<div class="t-hint">Click to zoom in</div>';
+  return html;
 }
 
 // ---------- selected species ----------
@@ -519,9 +518,7 @@ const list = document.getElementById("species-list");
 
 function updateChrome() {
   crumbs.innerHTML = "";
-  if (focus === root) {
-    crumbs.innerHTML = '<strong>All birds</strong><span class="crumbs-hint"> · click an order to zoom in</span>';
-  } else {
+  if (focus !== root) {
     focus.ancestors().reverse().forEach((node, i, arr) => {
       if (i) crumbs.insertAdjacentHTML("beforeend", '<span class="sep">›</span>');
       if (i === arr.length - 1) {
@@ -536,7 +533,6 @@ function updateChrome() {
     });
   }
   resetBtn.hidden = focus === root;
-  updateLegend();
   updateReadout();
   updateList();
 }
@@ -596,7 +592,7 @@ function updateReadout() {
   let html;
   if (!label) {
     html = focus === root
-      ? `<strong>${num(whole.threat)}</strong> of ${num(whole.living)} living species, or <strong>${pct(whole.rate)}</strong>, are threatened with extinction. Another ${whole.gone} are already extinct or survive only in captivity.`
+      ? `<strong>${pct(whole.rate)}</strong> of living species are threatened (${num(whole.threat)} of ${num(whole.living)}).`
       : `In <strong>${name}</strong>, <strong>${pct(whole.rate)}</strong> of species are threatened (${num(whole.threat)} of ${num(whole.living)}), ${compare(whole.rate, base.rate, "all birds")}.`;
   } else {
     // Trait vs everyone else in the same view: all other birds, or the rest of the family.
@@ -620,10 +616,9 @@ function drawCompare(f, r, label, others) {
   const avgPct = `${base.rate * 100}%`;
   const bar = (text, s, cls) => `<div class="cmp-row ${cls}"><span class="cmp-lab">${text}</span>
     <span class="cmp-track"><span class="cmp-fill" style="transform:scaleX(${s.rate})"></span><i class="cmp-avg" style="left:${avgPct}" aria-hidden="true"></i></span><span class="cmp-val">${pct(s.rate)}</span></div>`;
-  const where = focus === root ? "" : ` in ${esc(commonName(focus).toLowerCase())}`;
-  compareBox.innerHTML = `<div class="cmp-title">Share threatened${where}</div>`
+  compareBox.innerHTML = '<div class="cmp-title">Threatened</div>'
     + bar(label[0].toUpperCase() + label.slice(1), f, "on") + bar(others[0].toUpperCase() + others.slice(1), r, "")
-    + `<div class="cmp-base">Vertical line: ${pct(base.rate)} all-birds average</div>`;
+    + `<div class="cmp-base">| ${pct(base.rate)} all-birds avg</div>`;
   compareBox.classList.remove("empty");
   compareBox.setAttribute("aria-hidden", "false");
 }
@@ -643,9 +638,8 @@ function updateList() {
     list.open = false;
     lastListFamily = focus;
   }
-  const countNote = filtered ? ` (${matchCount} ${FILTERS[filterKey].label})` : "";
   list.querySelector("summary").textContent =
-    `List all ${species.length} species of ${commonName(focus).toLowerCase()}${countNote}, by status`;
+    `All ${species.length} species${filtered ? ` (${matchCount} matching)` : ""}`;
   list.querySelector(".species-list-body").innerHTML = [...RANK].reverse().map((s) => {
     const group = species.filter((b) => b.status === s);
     if (!group.length) return "";
@@ -771,29 +765,13 @@ document.querySelectorAll("[data-jump-family]").forEach((btn) => btn.addEventLis
 }));
 
 // ---------- legend ----------
-// Two keys: the shade of group circles, then the status colors of species dots.
+// Categorical IUCN status colors.
 const item = (s, label = STATUS[s].name) => `<span class="item">${dot(s)}${label}</span>`;
-const at = (v) => `${(v / SHADE_MAX) * 100}%`;
-const ticks = [[0, "0%"], [base.rate, `${pct(base.rate)} avg`], [SHADE_MAX, `${pct(SHADE_MAX)}+`]];
 document.getElementById("legend").innerHTML = `
-  <div class="key" id="shade-key">
-    <span class="key-title" id="shade-title"></span>
-    <span class="ramp" style="background:linear-gradient(90deg, ${SHADE_STOPS.map(([v, c]) => `${c} ${at(v)}`).join(", ")})"><i class="ramp-avg" style="left:${at(base.rate)}" aria-hidden="true"></i></span>
-    <span class="ramp-ticks">${ticks.map(([v, t], i) => `<span class="${i === 1 ? "avg" : ""}" style="left:${at(v)}">${t}</span>`).join("")}</span>
-    <span class="ramp-ends"><span>← Fewer threatened</span><span>More threatened →</span></span>
-  </div>
   <div class="key" id="status-key">
-    <span class="key-title">Individual species status</span>
+    <span class="key-title">Status</span>
     <span class="key-items">${item("LC")}${item("NT")}<span class="group"><span class="group-label">Threatened</span><span class="group-items">${item("VU")}${item("EN")}${item("CR")}</span></span>${item("EX", "Extinct")}</span>
   </div>`;
-
-function updateLegend() {
-  const level = focus.data.level;
-  const scope = level === "root" ? "Orders" : "Families";
-  const what = filterKey === "all" ? "species" : FILTERS[filterKey].label;
-  document.getElementById("shade-title").textContent = `${scope}: % of ${what} threatened`;
-  document.getElementById("shade-key").classList.toggle("dim", level === "family");
-}
 
 // ---------- search ----------
 // Find any species (common or scientific name), family or order. Picking a group zooms

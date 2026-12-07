@@ -56,7 +56,6 @@ el.innerHTML = `
           <button type="button" data-zoom="reset" aria-label="Reset map view">⟲</button>
         </div>
       </div>
-      <p class="pf-maphint">Drag to pan. Pinch, Ctrl/⌘ + scroll, or the buttons to zoom.</p>
       <p class="pf-mapnote"></p>
     </div>
   </div>
@@ -67,7 +66,7 @@ el.innerHTML = `
       <span class="pf-nav-pos" id="pf-pos"></span>
       <button type="button" class="pf-nav-btn" id="pf-next" aria-label="Next relative in family">Next →</button>
     </div>
-    <p class="pf-src">Data: AVONET (Tobias et al., 2022) · BIRDBASE (Şekercioğlu et al., 2025) · IUCN Red List 2024 · Sightings: GBIF.org</p>
+    <p class="pf-src">Data: AVONET · BIRDBASE · IUCN 2024 · GBIF</p>
   </footer>
  </div>`;
 document.body.append(el);
@@ -294,13 +293,13 @@ async function drawMap(b) {
   if (range) {
     title.textContent = `Where the ${b.name} has been recorded`;
     legend.innerHTML = `<span><i class="pf-ramp"></i>Fewer → more records</span>`;
-    note.textContent = `Blue shading: ${num(range.total)} sightings and specimens of ${b.name} in GBIF, the Global Biodiversity Information Facility. Records follow where people go birding, so well-watched places look denser, and a few strays and captive birds can appear outside the real range.`;
+    note.textContent = `${num(range.total)} GBIF records (density reflects observer coverage).`;
   } else {
     map.marker = zg.append("circle").attr("class", "pf-center").attr("r", 7)
       .attr("transform", `translate(${proj([b.lon, b.lat])})`);
     title.textContent = `Where the ${b.name} lives`;
     legend.innerHTML = `<span><i class="pf-centerdot"></i>Center of its range</span>`;
-    note.textContent = `No GBIF records found for ${b.name}, so the marker shows the center of its breeding range from AVONET.`;
+    note.textContent = `No GBIF records; marker shows AVONET breeding range center.`;
   }
 }
 
