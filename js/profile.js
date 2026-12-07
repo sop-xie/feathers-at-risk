@@ -393,6 +393,44 @@ export async function findPhoto(sci) {
   }
   return { photo, page };
 }
+// Fast, cached thumbnail URL for hover previews (180px wide, skips maps/SVGs).
+const LOCAL_THUMBS = {
+  "Balaeniceps rex": "assets/shoebill.jpg?v=3",
+  "Aegithalos caudatus": "assets/long-tailed-tit.jpeg",
+};
+const thumbCache = new Map();
+export function peekThumb(sci) {
+  if (sci in LOCAL_THUMBS) return LOCAL_THUMBS[sci];
+  const hit = thumbCache.get(sci);
+  return hit && hit.done ? hit.src : undefined;
+}
+export function findThumb(sci) {
+  if (sci in LOCAL_THUMBS) return Promise.resolve(LOCAL_THUMBS[sci]);
+  if (thumbCache.has(sci)) return thumbCache.get(sci).promise;
+  const entry = { done: false, src: null, promise: null };
+  entry.promise = (async () => {
+    try {
+      const page = Object.values((await api("en.wikipedia.org", {
+        action: "query", titles: sci, prop: "pageimages", piprop: "thumbnail|name",
+        pithumbsize: "180", redirects: "1",
+      })).query.pages)[0];
+      const name = page?.pageimage ?? "";
+      const isMap = /\.svg$/i.test(name) || MAP_WORDS.test(name.replace(/[_-]/g, " "));
+      let src = !isMap && page?.thumbnail?.source ? page.thumbnail.source : null;
+      if (!src) {
+        const { photo } = await findPhoto(sci);
+        src = photo?.src ?? null;
+      }
+      entry.src = src;
+    } catch {
+      entry.src = null;
+    }
+    entry.done = true;
+    return entry.src;
+  })();
+  thumbCache.set(sci, entry);
+  return entry.promise;
+}
 let photoSeq = 0;
 async function showPhoto(b) {
   const seq = ++photoSeq;

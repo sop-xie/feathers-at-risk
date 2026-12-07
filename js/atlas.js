@@ -1,6 +1,6 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { ORDER_NAMES, FAMILY_NAMES } from "./names.js";
-import { openProfile, closeProfile, profileOpen } from "./profile.js";
+import { openProfile, closeProfile, profileOpen, findThumb, peekThumb } from "./profile.js";
 
 // ---------- constants ----------
 const SIZE = 800;   // the pack is laid out in an 800 x 800 square
@@ -412,6 +412,39 @@ for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
 const stage = document.querySelector(".stage");
 const tooltip = document.getElementById("tooltip");
 let lastTipTarget = null;
+let thumbTimer = 0;
+let thumbSeq = 0;
+
+function clearThumbTask() {
+  clearTimeout(thumbTimer);
+  thumbTimer = 0;
+  thumbSeq++;
+}
+
+function attachTooltipThumb(bird, src) {
+  const slot = tooltip.querySelector(".t-thumb");
+  if (!slot) return;
+  slot.innerHTML = `<img src="${esc(src)}" alt="${esc(bird.name)}">`;
+  slot.hidden = false;
+  tooltip.classList.add("has-thumb");
+  const maxLeft = Math.max(0, stage.clientWidth - tooltip.offsetWidth);
+  if (tooltip.offsetLeft > maxLeft) tooltip.style.left = `${maxLeft}px`;
+}
+
+function requestThumb(bird) {
+  clearThumbTask();
+  const cached = peekThumb(bird.sci);
+  if (cached !== undefined) {
+    if (cached) attachTooltipThumb(bird, cached);
+    return;
+  }
+  const seq = ++thumbSeq;
+  thumbTimer = setTimeout(async () => {
+    const src = await findThumb(bird.sci);
+    if (seq !== thumbSeq || lastTipTarget?.data?.bird !== bird || !src) return;
+    attachTooltipThumb(bird, src);
+  }, 180);
+}
 
 world.on("mousemove", (event) => {
   const d = d3.select(event.target).datum();
@@ -427,7 +460,17 @@ world.on("mousemove", (event) => {
   }
   if (t !== lastTipTarget) {
     lastTipTarget = t;
-    tooltip.innerHTML = t.data.bird ? speciesTip(t.data.bird) : groupTip(t);
+    clearThumbTask();
+    tooltip.classList.remove("has-thumb");
+    if (t.data.bird) {
+      const b = t.data.bird;
+      const cached = peekThumb(b.sci);
+      tooltip.innerHTML = speciesTip(b, cached);
+      if (cached) tooltip.classList.add("has-thumb");
+      else requestThumb(b);
+    } else {
+      tooltip.innerHTML = groupTip(t);
+    }
   }
   tooltip.hidden = false;
   const box = stage.getBoundingClientRect();
@@ -442,7 +485,9 @@ world.on("mouseleave", hideTooltip);
 
 function hideTooltip() {
   lastTipTarget = null;
+  clearThumbTask();
   tooltip.hidden = true;
+  tooltip.classList.remove("has-thumb");
   hoverRing.style("display", "none");
   hideMag();
 }
@@ -474,11 +519,25 @@ function hideMag() {
 const dot = (s) => `<span class="dot ${GONE.has(s) ? "ring" : s.toLowerCase()}" style="background:${STATUS[s].color}"></span>`;
 const statusLine = (b) => `<span class="status">${dot(b.status)}${STATUS[b.status].name}${b.possiblyExtinct ? " (possibly extinct)" : ""}</span>`;
 
-function speciesTip(b) {
-  return `<div class="t-name">${esc(b.name)}</div>
+function speciesTraits(b) {
+  const tag = (text, on) => (on ? `<span class="t-match">${text}</span>` : text);
+  const parts = [
+    tag(fmtMass(b.mass), filterKey === "heavy" && b.mass >= 1000),
+    tag(esc(b.habitat), filterKey === "sea" && b.habitat === "Sea"),
+  ];
+  if (b.island) parts.push(tag("breeds only on islands", filterKey === "island"));
+  if (b.flightless) parts.push(tag("flightless", filterKey === "flightless"));
+  return parts.join(" · ");
+}
+
+function speciesTip(b, thumbSrc) {
+  const thumbHtml = `<div class="t-thumb"${thumbSrc ? "" : " hidden"}>${thumbSrc ? `<img src="${esc(thumbSrc)}" alt="${esc(b.name)}">` : ""}</div>`;
+  return `<div class="t-row">${thumbHtml}<div class="t-body">
+    <div class="t-name">${esc(b.name)}</div>
     <div class="t-latin">${esc(b.sci)}</div>
     ${statusLine(b)}
-    <div class="t-line">${fmtMass(b.mass)} · ${esc(b.habitat)}${b.island ? " · breeds only on islands" : ""}</div>`;
+    <div class="t-line">${speciesTraits(b)}</div>
+  </div></div>`;
 }
 
 function mixBar(s) {

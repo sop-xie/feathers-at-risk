@@ -224,8 +224,10 @@ circle.leaf.faded { opacity: .32; }
 .notes tspan.b { font-weight: 400; fill: var(--ink); }
 #chart .mag { stroke: var(--ink); filter: none; }
 .tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }
+.tooltip .t-thumb { border: 2px solid var(--ink); background: var(--paper-2); }
 .tooltip .t-name { font-size: 20px; font-weight: 400; color: var(--ink); }
 .tooltip .t-latin { color: var(--muted); }
+.t-match { background: var(--hl); border-radius: 0; font-weight: 400; }
 .mix span { border-radius: 0 !important; }
 .species-list { border-top: 3px dashed var(--rule); font-size: 17px; }
 .species-list .sp-btn { border-radius: 0; }
