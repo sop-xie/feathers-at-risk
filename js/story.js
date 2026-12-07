@@ -7,6 +7,7 @@
 //   makeStory   watches the steps and glides the dots from scene to scene
 // Numbers in the text are <b data-stat="name">; they are filled in from STATS below.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { birdRows } from "./data.js";
 import { FAMILY_NAMES } from "./names.js";
 
 // ---------- constants ----------
@@ -49,7 +50,7 @@ const small = window.matchMedia("(max-width: 860px)"); // keep in step with stor
 const touch = window.matchMedia("(hover: none)");
 
 // ---------- data ----------
-const everyBird = await d3.csv("data/birds_atlas.csv", (d) => ({
+const everyBird = (await birdRows).map((d) => ({
   sci: d.sci,
   name: d.name,
   order: d.order,
@@ -1022,6 +1023,10 @@ function makeStory(section) {
   });
 
   const now = blank();    // what is on screen
+  const batches = new Map(); // color+opacity -> dot indexes, refilled each frame
+  const statusIndex = Uint8Array.from(birds, (b) => LIVING.indexOf(b.status));
+  const waits = new Float32Array(N); // each dot's start delay in the current move (set in go)
+  let colors = null; // the theme's well colors, read once per move
   const start = blank();  // where this move began
   let scene = null;       // where this move is going
   // With the bird cards, the story opens on the picked bird alone ("arrive"); the crowd joins once its card has
@@ -1083,6 +1088,8 @@ function makeStory(section) {
       }
     }
     placeBackdrop(BACKDROP.has(name));
+    for (let i = 0; i < N; i++) waits[i] = scene.together ? 0 : (Math.max(0, birds[i].shuffle) / N) * STAGGER_MS; // once per move, not per frame
+    colors = null; // re-read the theme's colors for this move
 
     const move = animate && previous && !calm.matches;
     notes.selectAll("g").interrupt().remove();
@@ -1130,8 +1137,13 @@ function makeStory(section) {
     now.color = start.color + (scene.color - start.color) * progress;
     now.mono = start.mono + (scene.mono - start.mono) * progress;
     for (let i = 0; i < N; i++) {
-      const wait = scene.together ? 0 : (Math.max(0, birds[i].shuffle) / N) * STAGGER_MS;
-      const t = d3.easeCubicInOut(Math.max(0, Math.min(1, (elapsed - wait) / MOVE_MS)));
+      if (start.a[i] === 0 && scene.a[i] === 0) { // hidden the whole way: jump to the end, nothing to draw
+        now.x[i] = scene.x[i]; now.y[i] = scene.y[i]; now.r[i] = scene.r[i]; now.a[i] = 0;
+        continue;
+      }
+      let u = (elapsed - waits[i]) / MOVE_MS;
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const t = (u *= 2) <= 1 ? (u * u * u) / 2 : ((u -= 2) * u * u + 2) / 2; // d3.easeCubicInOut, inlined
       now.x[i] = start.x[i] + (scene.x[i] - start.x[i]) * t;
       now.y[i] = start.y[i] + (scene.y[i] - start.y[i]) * t;
       now.r[i] = start.r[i] + (scene.r[i] - start.r[i]) * t;
@@ -1157,16 +1169,18 @@ function makeStory(section) {
     }
     drawWells();
 
-    const batches = new Map();
+    for (const list of batches.values()) list.length = 0; // reused every frame: no garbage
     for (let i = 0; i < N; i++) {
       if (i === featured.i) continue; // drawn on its own, last (drawFeatured)
       const level = Math.round(now.a[i] * LEVELS);
       if (!level) continue;
-      const key = LIVING.indexOf(birds[i].status) * 100 + level;
-      if (!batches.has(key)) batches.set(key, []);
-      batches.get(key).push(i);
+      const key = statusIndex[i] * 100 + level;
+      let list = batches.get(key);
+      if (!list) batches.set(key, (list = []));
+      list.push(i);
     }
     for (const [key, list] of batches) {
+      if (!list.length) continue;
       const code = LIVING[Math.floor(key / 100)];
       ctx.globalAlpha = (key % 100) / LEVELS;
       const two = THREATENED.includes(code) ? MONO.threatened : MONO.other;
@@ -1177,8 +1191,8 @@ function makeStory(section) {
       // Short paths draw much faster than one path with thousands of circles.
       for (let j = 0; j < list.length; j += 250) {
         ctx.beginPath();
-        for (const i of list.slice(j, j + 250)) {
-          const r = now.r[i];
+        for (let k = j, end = Math.min(list.length, j + 250); k < end; k++) {
+          const i = list[k], r = now.r[i];
           if (r < 0.8 || SQUARE_DOTS) {
             const h = SQUARE_DOTS ? r * 0.9 : r; // a square about as heavy as the circle
             ctx.rect(now.x[i] - h, now.y[i] - h, 2 * h, 2 * h);
@@ -1200,9 +1214,8 @@ function makeStory(section) {
     const next = new Map();
     const ms = progress * (MOVE_MS + STAGGER_MS);
     const t = d3.easeCubicInOut(scene.together ? Math.min(1, ms / MOVE_MS) : progress);
-    const well = token("--well", "#f5f4f0");
-    const line = token("--well-line", "#e3e0d8");
-    const red = token("--en", "#d9533f");
+    colors ??= { well: token("--well", "#f5f4f0"), line: token("--well-line", "#e3e0d8"), red: token("--en", "#d9533f") };
+    const { well, line, red } = colors;
     const paint = (w, alpha) => {
       ctx.globalAlpha = alpha;
       ctx.beginPath();

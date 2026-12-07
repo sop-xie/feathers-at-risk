@@ -97,6 +97,7 @@
 .card-art canvas.backdrop { inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(2.4cqw) saturate(.8); opacity: .85; }
 .card-art.cover canvas.main { object-fit: cover; object-position: var(--focus, 50% 50%); }
 .card-art.cover canvas.backdrop { display: none; }
+.card-art.baked canvas.backdrop { filter: none; } /* cards.js blurred it into the canvas */
 .card-none { position: absolute; inset: 0; display: none; place-items: center; font-family: var(--sans); font-size: 6cqw; color: var(--muted); }
 .card-art.none .card-none { display: grid; }
 .card-art:not(.ready) canvas { visibility: hidden; }
@@ -170,6 +171,7 @@
   background:
     linear-gradient(110deg, transparent 40%, rgba(255, 255, 240, .42) 48%, rgba(255, 255, 240, .06) 54%, transparent 60%) 130% 0 / 320% 100% no-repeat;
 }
+.card-shine { transition: opacity .3s; }
 .bird-card.resting .card-shine { opacity: 1; animation: glint 2.8s ease-in-out .4s infinite; }
 @keyframes glint { 0% { background-position: 130% 0, 0% 0%; } 55%, 100% { background-position: -30% 0, 100% 100%; } }
 
@@ -204,7 +206,7 @@
 .deal-deck i:nth-child(4) { translate: 6px -9px; } .deal-deck i:nth-child(5) { translate: 8px -12px; }
 
 /* the flying card (title page -> favourite -> hand) */
-.bird-card.flyer { position: fixed; z-index: 60; pointer-events: none; }
+.bird-card.flyer { position: fixed; z-index: 60; pointer-events: none; transform-origin: 0 0; will-change: transform; }
 .bird-card.flyer[hidden] { display: none; }
 /* picking our favourite on the "You've selected" screen */
 .acq-correct { display: block; margin-top: .55em; font-size: max(13px, .34em); line-height: 1.2; letter-spacing: 0; text-shadow: none; color: var(--ink-2); }
@@ -212,6 +214,7 @@
 .bird-card.flyer .card-face.front::after { content: ""; position: absolute; inset: 0; z-index: 3; background: var(--status); opacity: var(--dot, 0); }
 /* landed: a little pop, then it hovers */
 .bird-card.resting .card-float { animation: pop .5s cubic-bezier(.2, 1.8, .4, 1), bob 3.2s ease-in-out .5s infinite; }
+.bird-card.flyer.resting .card-float { animation: bob 3.2s ease-in-out infinite; } /* the scrolled card glides in: no bounce, so nothing jumps */
 @keyframes pop { from { scale: .9; } }
 @keyframes bob { 50% { translate: 0 -2.4%; } }
 
@@ -229,7 +232,7 @@
 .choose-name .pre { font-size: .42em; color: var(--ink-2); text-shadow: none; }
 .choose-name.hovering .pre { display: none; }
 .hand {
-  --w: min(16vw, 220px, calc((100svh - 330px) / 1.4));
+  --w: min(18vw, 260px, calc((100svh - 300px) / 1.4)); /* big enough that the favourite settles in without a jump */
   display: flex; justify-content: center; gap: clamp(10px, 1.6vw, 28px); margin: auto 0 6px;
   padding: 18px 0 10px; /* room for the fan */
 }

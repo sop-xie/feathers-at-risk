@@ -1,4 +1,5 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { birdRows } from "./data.js";
 import { ORDER_NAMES, FAMILY_NAMES } from "./names.js";
 import { openProfile, closeProfile, profileOpen, findThumb, peekThumb } from "./profile.js";
 
@@ -72,7 +73,7 @@ function fmtMass(g) {
 }
 
 // ---------- data ----------
-const birds = await d3.csv("data/birds_atlas.csv", (d) => ({
+const birds = (await birdRows).map((d) => ({
   sci: d.sci,
   name: d.name,
   order: d.order,

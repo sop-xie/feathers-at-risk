@@ -8,6 +8,7 @@
 //      to the story, the picked card shrinks into that bird's dot, and the crowd joins it.
 // Everything in part 1 follows the scroll position, so scrolling back up plays it backwards.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { birdRows } from "./data.js";
 import { FAMILY_NAMES } from "./names.js";
 import { findPhoto } from "./profile.js";
 
@@ -82,7 +83,7 @@ const deck = $(".deck");
 if (deck) start();
 
 async function start() {
-  const rows = await d3.csv("data/birds_atlas.csv");
+  const rows = await birdRows;
   const familySize = d3.rollup(rows, (v) => v.length, (d) => d.family);
   const living = rows.filter((d) => d.status in STATUS_NAMES);
   const bySci = new Map(living.map((d) => [d.sci, d]));
@@ -148,7 +149,10 @@ async function start() {
     art.querySelectorAll("canvas").forEach((c) => {
       c.width = p.small.width;
       c.height = p.small.height;
-      c.getContext("2d").drawImage(p.small, 0, 0);
+      const g = c.getContext("2d");
+      // Blur the backdrop once here, not with a CSS filter the browser redoes whenever the card moves.
+      if (c.classList.contains("backdrop") && "filter" in g) { g.filter = `blur(${Math.round(c.width * 0.02)}px) saturate(.8)`; art.classList.add("baked"); }
+      g.drawImage(p.small, 0, 0);
     });
     art.classList.toggle("cover", !!p.focus);
     art.style.setProperty("--focus", p.focus ?? "50% 50%");
@@ -263,8 +267,11 @@ async function start() {
   // Where the page stops for a page marker, as pager.js works it out.
   const px = (v) => parseFloat(v) || 0;
   const stopOf = (el) => docTop(el) - px(getComputedStyle(document.documentElement).scrollPaddingTop) - px(getComputedStyle(el).scrollMarginTop);
-  function place(el, r) {
-    Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  // The flying card keeps the big card's layout the whole way and is only scaled, so its
+  // text never re-wraps mid-flight and the browser has nothing to lay out each frame.
+  function place(el, r, base) {
+    Object.assign(el.style, { left: "0px", top: "0px", width: `${base.width}px`, height: `${base.height}px`,
+      transform: `translate(${r.left}px, ${r.top}px) scale(${r.width / base.width}, ${r.height / base.height})` });
   }
   // The cards don't move with the scroll exactly: they chase it, catching up over about a
   // second (LAG), so a quick page turn still gets an unhurried spin. `at` runs from 0 (title
@@ -274,6 +281,7 @@ async function start() {
   const MIN_SPEED = 0.5; // stops per second, at the least (see frame)
   let at = null;
   let landed = false;
+  let flyerFit = false;
   function target() {
     const y = window.scrollY;
     const stops = [0, stopOf(reveal), stopOf(choose), stopOf(firstStep)];
@@ -320,7 +328,7 @@ async function start() {
     const slotB = middle ? $(".bird-card", middle).getBoundingClientRect() : slotA;
     // The flyer is our favourite until the hand; after that, whichever bird was picked.
     const flyerBird = d > 2 ? picked : FAVOURITE;
-    if (flyer.dataset.sci !== flyerBird) fill(flyer, bird(flyerBird));
+    if (flyer.dataset.sci !== flyerBird) { fill(flyer, bird(flyerBird)); flyerFit = false; }
     const spin = $(".card-spin", flyer);
     let q = 0; // big card -> hand
     flyer.style.opacity = "";
@@ -328,7 +336,7 @@ async function start() {
     if (d > 0.001 && d < 1) {
       // Title -> big card: grows from the square picture into a card, spinning once.
       const e = ease(d);
-      place(flyer, mixRect(title, slotA, e));
+      place(flyer, mixRect(title, slotA, e), slotA);
       flyer.style.setProperty("--c", clamp01((e - 0.1) / 0.7)); // the card's frame and text come in
       spin.style.transform = calm.matches ? "" : `rotateY(${e * 360}deg) rotateZ(${Math.sin(e * Math.PI) * -6}deg)`;
     } else if (d >= 1 && d < 1.999) {
@@ -336,7 +344,7 @@ async function start() {
       // middle while the rest of the hand fades in around it.
       q = d - 1;
       const e = ease(q);
-      place(flyer, mixRect(slotA, slotB, e));
+      place(flyer, mixRect(slotA, slotB, e), slotA);
       flyer.style.setProperty("--c", 1);
       spin.style.transform = calm.matches ? "" : `rotateY(${e * 360}deg)`;
       if (!standIn) flyer.style.opacity = 1 - clamp01(q / 0.5);
@@ -355,7 +363,7 @@ async function start() {
       const h = a.height * (b.height / a.height) ** e;
       const cx = mix(a.left + a.width / 2, b.left + b.width / 2, e);
       const cy = mix(a.top + a.height / 2, b.top + b.height / 2, e);
-      place(flyer, { left: cx - w / 2, top: cy - h / 2, width: w, height: h });
+      place(flyer, { left: cx - w / 2, top: cy - h / 2, width: w, height: h }, slotA);
       flyer.style.setProperty("--c", 1 - clamp01(e / 0.45));
       flyer.style.setProperty("--dot", clamp01((e - 0.6) / 0.3));
       spin.style.transform = "";
@@ -365,15 +373,18 @@ async function start() {
     setDeckState(!!trip?.[1] && !there, d > 2 && there);
     cards.forEach((btn) => btn.classList.toggle("away", !!trip && btn === trip[0].btn));
     flyer.hidden = d <= 0.001 || (d >= 1.999 && !trip?.[1]);
+    if (!flyer.hidden && !flyerFit) { fitType(flyer); flyerFit = true; } // fit its text before it's seen, not when it lands
     titleArt.style.visibility = d > 0.001 ? "hidden" : "";
     titleArt.parentElement.classList.toggle("empty", d > 0.001);
     // Resting on the big card's page: it floats and shines.
     // (Within 5% of the way: the easing has it all but in place by then.)
     const resting = Math.abs(d - 1) < 0.05;
+    const bobAt = !resting && landed && getComputedStyle($(".card-float", flyer)).translate;
     flyer.classList.toggle("resting", resting);
     if (resting !== landed) {
+      // Leaving the rest: glide out of the bob from wherever it is, instead of snapping back.
       landed = resting;
-      if (resting) fitType(flyer);
+      if (bobAt && bobAt !== "none" && !calm.matches) $(".card-float", flyer).animate([{ translate: bobAt }, { translate: "0 0" }], { duration: 300, easing: "ease-out" });
       revealStage.classList.toggle("landed", resting);
     }
     // The two layers: the big card's page fades out, the hand's fades in. The other cards
@@ -418,9 +429,12 @@ async function start() {
     requestAnimationFrame(frame);
   };
   const onScroll = () => { if (at !== null) render(at); }; // redraw in place (after "more birds")
-  window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  new ResizeObserver(schedule).observe(document.body);
+  // Past the story's first page the cards are done: don't redraw them (and re-measure the page) on every scroll.
+  let deckEnd = null; // stopOf(firstStep), measured once per layout
+  window.addEventListener("scroll", () => { if (!(at === 3 && window.scrollY > (deckEnd ??= stopOf(firstStep)) + 3)) schedule(); }, { passive: true });
+  const relayout = () => { deckEnd = null; schedule(); };
+  window.addEventListener("resize", relayout);
+  new ResizeObserver(relayout).observe(document.body);
   schedule();
   // "Start the story" slides down to the big card, so the picture spins into it.
   $("#start-deck")?.addEventListener("click", (event) => {
@@ -547,14 +561,16 @@ async function start() {
     from.style.visibility = "hidden";
     screenStage.classList.remove("landed");
     requestAnimationFrame(() => screen.classList.add("on"));
-    await flight(card, from.getBoundingClientRect(), screenSlot.getBoundingClientRect(), false);
+    await flight(card, from.getBoundingClientRect(), screenSlot.getBoundingClientRect(), false).catch(() => {});
+    if (open?.card !== card || open.closing) return; // "No" during the flight: closing owns the card now
     card.getAnimations().forEach((a) => a.cancel());
     card.classList.add("resting");
     screenStage.classList.add("landed");
     $(".yes", screen).focus({ preventScroll: true });
   }
   async function closeAcquired(confirmed) {
-    if (!open) return;
+    if (!open || open.closing) return;
+    open.closing = true;
     const { b, from, card } = open;
     if (confirmed) {
       picked = b.sci;
@@ -566,7 +582,7 @@ async function start() {
     screen.classList.remove("on");
     screenStage.classList.remove("landed");
     card.classList.remove("resting");
-    if (!confirmed) await flight(card, from.getBoundingClientRect(), screenSlot.getBoundingClientRect(), true);
+    if (!confirmed) await flight(card, from.getBoundingClientRect(), screenSlot.getBoundingClientRect(), true).catch(() => {});
     else await new Promise((r) => setTimeout(r, calm.matches ? 0 : 350));
     from.style.visibility = "";
     screen.hidden = true;
