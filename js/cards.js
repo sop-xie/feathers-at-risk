@@ -1,4 +1,4 @@
-// The bird cards at the start of cards.html (draft). Three parts:
+// The bird cards at the start of the story (index.html). Three parts:
 //   1. Scrolling from the title page spins its shoebill picture into a big card
 //      ("Here's our favourite bird"). Scrolling on, the card flips into the middle of
 //      a hand of five, and the other four are dealt out from behind it.

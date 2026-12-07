@@ -1,5 +1,5 @@
 // One scroll, one page: however hard you scroll, the story moves one page and stops.
-// A page is the title, a page of bird cards (cards.html), a story step, the takeaway, or the atlas section. Once the
+// A page is the title, a page of bird cards, a story step, the takeaway, or the atlas section. Once the
 // atlas section is reached, everything below its top scrolls normally.
 //
 // Scrolling again moves straight on, even if the page is still sliding or its dots are

@@ -70,8 +70,8 @@ const birds = everyBird.filter((b) => LIVING.includes(b.status))
     || LIVING.indexOf(a.status) - LIVING.indexOf(b.status));
 const N = birds.length;
 birds.forEach((b, i) => { b.i = i; });
-let featured = birds[N - 1]; // cards.html can switch it: see setFeatured
-// Pages with a deck of bird cards (cards.html) fly the title picture themselves (cards.js).
+let featured = birds[N - 1]; // the bird cards can switch it: see setFeatured
+// Pages with a deck of bird cards fly the title picture themselves (cards.js).
 const DECK = !!document.querySelector(".deck");
 // "The Shoebill", for text that starts with the bird's name.
 function theName(b) { return b.name.startsWith("The ") ? b.name : `The ${b.name}`; }
@@ -175,7 +175,7 @@ document.querySelectorAll("[data-stat]").forEach((el) => {
   else console.warn(`story.js: no statistic called "${el.dataset.stat}"`);
 });
 
-// Follow another bird (cards.html, where readers pick one; see the "feature-bird" event in
+// Follow another bird (readers pick one from the bird cards; see the "feature-bird" event in
 // makeStory). It takes the featured bird's place in the crowd and is named in the charts.
 // Only the shoebill has a photo here, so another bird is always drawn as a ringed dot.
 function setFeatured(sci) {
@@ -284,7 +284,7 @@ function crowd({ W, H }) {
   return s;
 }
 
-// cards.html: just before the crowd. The picked card has shrunk into the featured bird's
+// With the bird cards: just before the crowd. The picked card has shrunk into the featured bird's
 // dot, at its place in the crowd; everyone else waits off-stage (as on the hero page).
 function arrive(box) {
   const s = crowd(box);
@@ -1024,7 +1024,7 @@ function makeStory(section) {
   const now = blank();    // what is on screen
   const start = blank();  // where this move began
   let scene = null;       // where this move is going
-  // cards.html opens on the picked bird alone ("arrive"); the crowd joins once its card has
+  // With the bird cards, the story opens on the picked bird alone ("arrive"); the crowd joins once its card has
   // shrunk into its dot (cards.js marks <html> "deck-down" then, and "deck-flying" while
   // the card is on its way, so the dot isn't drawn twice).
   const deckClass = (name) => DECK && document.documentElement.classList.contains(name);

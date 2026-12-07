@@ -12,9 +12,11 @@
   <link rel="stylesheet" href="css/story.css">
   <!-- The pixel "olive handheld" theme. Remove this line to go back to the plain look. -->
   <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/cards.css">
   <script type="module" src="js/atlas.js"></script>
   <script type="module" src="js/story.js"></script>
   <script type="module" src="js/pager.js"></script>
+  <script type="module" src="js/cards.js"></script>
 </head>
 <body>
 <main>
@@ -24,14 +26,59 @@
       <h1>Feathers at Risk</h1>
       <p class="dek">Can a bird's traits determine its extinction risk?</p>
       <ul class="menu">
-        <li><a href="#story" id="start-story">Start the story</a></li>
+        <li><a href="#reveal" id="start-deck">Start the story</a></li>
         <li><a href="#atlas-intro">Skip to the atlas</a></li>
       </ul>
     </div>
-    <!-- The shoebill. As you scroll down, story.js flies this picture to its spot on the next page. -->
+    <!-- The shoebill. As you scroll down, cards.js spins this picture into its card on the next page. -->
     <div class="title-art" aria-hidden="true"><canvas></canvas></div>
     <p class="cue">Scroll <span aria-hidden="true">↓</span></p>
   </header>
+
+  <!-- THE BIRD CARDS (js/cards.js). Two pages on one pinned screen: our favourite bird's
+       card, then a hand of cards to pick the bird the story follows. The two .deck-page
+       markers are where the page stops (pager.js); the screen itself stays put while
+       cards.js swaps one layer for the other. Picking a card opens it as an "item acquired"
+       screen (.acquired, below) to confirm. -->
+  <section class="deck" aria-label="Pick a bird to follow">
+    <div class="deck-page" id="reveal"><i></i></div>
+    <div class="deck-page" id="choose"><i></i></div>
+    <div class="deck-stage">
+    <div class="deck-layer reveal">
+      <div class="acquire">
+        <p class="acq-lead">Here’s our favourite bird:</p>
+        <div class="acq-stage">
+          <div class="acq-rays" aria-hidden="true"></div>
+          <div class="acq-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="card-slot"></div>
+        </div>
+        <h2 class="acq-name">The <br>Shoebill</h2>
+      </div>
+    </div>
+    <div class="deck-layer choose">
+      <h2 class="choose-title">As much as we want you to like the shoebill as well, you can choose another bird to follow, I guess:</h2>
+      <p class="choose-name" aria-live="polite"><span class="pre">Selected:</span> <span class="who">The Shoebill</span></p>
+      <div class="hand"></div>
+      <button type="button" class="more">I don’t like any of these, more birds please</button>
+    </div>
+    </div>
+  </section>
+
+  <div class="acquired" hidden role="dialog" aria-modal="true" aria-labelledby="acq-picked">
+    <div class="acquire">
+      <p class="acq-lead small">You’ve selected:</p>
+      <div class="acq-stage">
+        <div class="acq-rays" aria-hidden="true"></div>
+        <div class="acq-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="card-slot"></div>
+      </div>
+      <h2 class="acq-name" id="acq-picked"></h2>
+      <div class="acq-actions">
+        <button type="button" class="yes">Yes, continue</button>
+        <button type="button" class="no">No, I change my mind</button>
+      </div>
+    </div>
+  </div>
 
   <!-- PART 1 · THE STORY (js/story.js). Each .step is one beat; data-scene names its layout.
        Numbers marked data-stat="..." are recalculated from the data when the page loads. -->
@@ -56,19 +103,8 @@
       <div class="tooltip" hidden></div>
     </div>
     <div class="story-steps">
-      <div class="step hero-step" data-scene="hero">
-        <p class="lead">Here’s our favorite bird:</p>
-        <h2 class="bird-name">The <br>Shoebill</h2>
-        <!-- trait risk: the share threatened among species with as many high-risk traits as the shoebill -->
-        <dl class="statline">
-          <div><dt>Status</dt><dd>Vulnerable</dd></div>
-          <div><dt>Left</dt><dd>3,300–5,300 adults</dd></div>
-          <div><dt>Weight</dt><dd data-stat="featuredMass">5.9 kg</dd></div>
-          <div><dt>Trait risk</dt><dd><span class="blocks" data-blocks="featuredRisk"></span> <span data-stat="featuredRisk">31%</span></dd></div>
-        </dl>
-      </div>
       <div class="step" data-scene="crowd">
-        <h2>It’s one species among <b data-stat="living">10,922</b>.</h2>
+        <h2><span data-stat="featuredThe">The Shoebill</span> is just one species among <b data-stat="living">10,922</b>.</h2>
         <p>Each dot that just joined is another living bird species.</p>
         <p>How many of the others are in trouble?</p>
       </div>
