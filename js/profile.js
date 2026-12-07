@@ -1,32 +1,14 @@
 // Species profile pop-up, opened from the atlas (URL: #sp=Genus_species).
-// Layout borrows from field guides: the photo first, then a panel with one
-// headline number and the bird's traits, a zoomable range map, and a name banner.
+// The bird's card on the left (js/bird-card.js, made by the atlas: its facts, and its
+// family's share threatened), a zoomable range map on the right. The whole box takes the
+// card's status colour (css/atlas.css). It fits on one screen, without scrolling.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import * as topojson from "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm";
 
-// Colors come from CSS custom properties (style.css, and theme.css when it's loaded).
-const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-const STATUS = {
-  LC: { name: "Least concern", color: token("--lc", "#2fa283") },
-  NT: { name: "Near threatened", color: token("--nt", "#e3dcbc") },
-  VU: { name: "Vulnerable", color: token("--vu", "#f19d4c") },
-  EN: { name: "Endangered", color: token("--en", "#d9533f") },
-  CR: { name: "Critically endangered", color: token("--cr", "#9b1b1b") },
-  EW: { name: "Extinct in the wild", color: token("--ex", "#5c5c5c") },
-  EX: { name: "Extinct", color: token("--ex", "#5c5c5c") },
-};
-const LIVING = new Set(["LC", "NT", "VU", "EN", "CR"]);
-const THREAT = new Set(["VU", "EN", "CR"]);
-const GONE = new Set(["EW", "EX"]);
-const HEARTS = { LC: 5, NT: 4, VU: 3, EN: 2, CR: 1, EW: 0, EX: 0 };
 const W = 900;
 const H = 600;
 
-const pct = d3.format(".0%");
 const num = d3.format(",");
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const fmtMass = (g) => (g >= 1000 ? `${d3.format(g >= 10000 ? ".0f" : ".1~f")(g / 1000)} kg` : `${d3.format(g < 10 ? ".1~f" : ".0f")(g)} g`);
-const dotClass = (s) => (GONE.has(s) ? "ring" : s.toLowerCase());
 
 const el = document.createElement("section");
 el.className = "profile";
@@ -38,6 +20,7 @@ el.innerHTML = `
     <div class="pf-title">
       <h2 class="pf-name" id="pf-name"></h2>
       <p class="pf-sci"></p>
+      <p class="pf-flag" hidden>Flagged as possibly extinct</p>
     </div>
     <div class="pf-head-actions">
       <div class="pf-nav" role="group" aria-label="Browse relatives in this family">
@@ -50,13 +33,8 @@ el.innerHTML = `
   </header>
   <div class="pf-grid">
     <aside class="pf-side">
-      <figure class="pf-photo"><div class="pf-img"></div><figcaption></figcaption></figure>
-      <div class="pf-panel">
-        <p class="pf-k">IUCN Red List, 2024</p>
-        <div class="pf-status"></div>
-        <div class="pf-box"></div>
-        <dl class="pf-facts"></dl>
-      </div>
+      <div class="pf-cardslot"></div>
+      <p class="pf-credit"></p>
     </aside>
     <div class="pf-map">
       <h3 class="pf-maptitle"></h3>
@@ -122,6 +100,11 @@ export function closeProfile() {
 }
 
 // Grow the dialog out of the dot that was clicked (or the screen center).
+// Just fade in (while the atlas flies the bird's card into place).
+function fadeIn() {
+  $(".pf-dialog").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out" });
+  el.animate([{ backgroundColor: "rgba(18,18,18,0)" }, { backgroundColor: "rgba(18,18,18,.5)" }], { duration: 280 });
+}
 function popFrom(from) {
   const box = $(".pf-dialog");
   const r = box.getBoundingClientRect();
@@ -132,9 +115,12 @@ function popFrom(from) {
   el.animate([{ backgroundColor: "rgba(18,18,18,0)" }, { backgroundColor: "rgba(18,18,18,.5)" }], { duration: 320 });
 }
 
-// ctx: { bird, relatives: [bird], familyName, allRate, from: [clientX, clientY] of the clicked dot, onSelect }
+// ctx: { bird, relatives: [bird], from: [clientX, clientY] of the clicked dot, onSelect,
+//        card: the bird's card element, credit: a promise of its photo credit (HTML) or null,
+//        statusColor: the CSS colour for its status,
+//        fade: fade in rather than grow from the dot (the atlas flies the card in itself) }
 export function openProfile(ctx, back) {
-  const { bird: b, relatives, familyName, allRate, from, onSelect } = ctx;
+  const { bird: b, relatives, from, onSelect, card, credit, statusColor, fade } = ctx;
   onBack = back;
   navRelatives = relatives;
   navIndex = relatives.findIndex((r) => r.sci === b.sci);
@@ -144,61 +130,43 @@ export function openProfile(ctx, back) {
     navWrap.hidden = !navSelect || relatives.length < 2;
     $("#pf-pos").textContent = `${navIndex + 1} / ${relatives.length}`;
   }
-  const living = relatives.filter((r) => LIVING.has(r.status));
-  const threat = living.filter((r) => THREAT.has(r.status)).length;
-  const rate = living.length ? threat / living.length : 0;
-
-  const nHearts = HEARTS[b.status] ?? 0;
-  const hearts = `<div class="pf-hearts" aria-hidden="true">${Array.from({ length: 5 }, (_, i) =>
-    `<i class="pf-heart${i < nHearts ? " full" : ""}"></i>`).join("")}</div>`;
-  $(".pf-status").innerHTML = `<span class="big ${dotClass(b.status)}" style="background:${STATUS[b.status].color}"></span>
-    <div>${STATUS[b.status].name}${b.possiblyExtinct ? "<small>flagged as possibly extinct</small>" : ""}${hearts}</div>`;
-
-  let box = `Its family, <b>${esc(familyName)}</b>
-    <strong>${pct(rate)} threatened</strong>${num(threat)} of ${num(living.length)} living species, vs ${pct(allRate)} of all birds.`;
-  const isl = living.filter((r) => r.island === 1);
-  const main = living.filter((r) => r.island !== 1);
-  if (isl.length >= 5 && main.length >= 5) {
-    const r = (list) => list.filter((x) => THREAT.has(x.status)).length / list.length;
-    box += `<div class="pf-split">Island-only breeders in the family: <b>${pct(r(isl))}</b> threatened, vs <b>${pct(r(main))}</b> of the rest.</div>`;
-  }
-  $(".pf-box").innerHTML = box;
-
-  const clutch = b.clutchMin == null && b.clutchMax == null ? null
-    : b.clutchMin === b.clutchMax || b.clutchMax == null ? `${b.clutchMin ?? b.clutchMax}`
-      : `${b.clutchMin ?? "?"}–${b.clutchMax}`;
-  const facts = [
-    ["Body mass", fmtMass(b.mass)],
-    ["Beak length", Number.isFinite(b.beak) ? `${b.beak} mm` : null],
-    ["Habitat", b.habitat],
-    ["Diet", b.diet],
-    ["Breeds only on islands", b.island ? "Yes" : "No"],
-    ["Flightless", b.flightless ? "Yes" : "No"],
-    ["Eggs per clutch", clutch],
-    ["Range size", Number.isFinite(b.range) ? `${num(b.range)} km²` : null],
-  ].filter(([, v]) => v);
-  $(".pf-facts").innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+  // The box takes the card's colours: its status, and a gold edge if threatened (like the card's foil).
+  el.style.setProperty("--status", statusColor);
+  el.dataset.rarity = b.status;
+  $(".pf-cardslot").replaceChildren(card);
+  const cap = $(".pf-credit");
+  cap.innerHTML = "";
+  cap.dataset.sci = b.sci;
+  Promise.resolve(credit).then((html) => { if (cap.dataset.sci === b.sci) cap.innerHTML = html ?? ""; });
 
   $(".pf-name").textContent = b.name;
   $(".pf-sci").textContent = b.sci;
+  $(".pf-flag").hidden = !b.possiblyExtinct;
   const wasOpen = !el.hidden;
   if (!wasOpen) lastFocused = document.activeElement;
   el.hidden = false;
   el.scrollTop = 0;
   document.documentElement.classList.add("pf-lock");
   $(".pf-close").focus({ preventScroll: true });
-  if (!wasOpen && !calm.matches) popFrom(from);
+  if (!wasOpen && !calm.matches) (fade ? fadeIn() : popFrom(from));
 
   drawMap(b);
-  showPhoto(b);
 }
 
 // ---------- map ----------
 // The bird's range comes from GBIF (gbif.org): a density map of every recorded
-// sighting and specimen, tinted one blue so it can't be confused with the status
-// colors. The map zooms; zooming in swaps in sharper GBIF tiles for the area in view.
+// sighting and specimen, tinted in the bird's status colour (green for least concern
+// through red for endangered). The map zooms; zooming in swaps in sharper GBIF tiles for
+// the area in view.
 const GBIF = "https://api.gbif.org";
-const RANGE_RGB = [0.184, 0.373, 0.596]; // #2f5f98
+// The status colour, deeper and more saturated than in the atlas, so it shows on the map's land.
+function rangeColor(status) {
+  const name = status === "EW" ? "--ex" : `--${status.toLowerCase()}`;
+  const c = d3.hsl(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#2f5f98");
+  if (c.s > 0.15) c.s = Math.min(1, Math.max(c.s * 1.5, 0.65)); // greys (extinct) stay grey
+  c.l = Math.min(c.l, c.h > 45 && c.h < 75 ? 0.32 : 0.44); // yellows (near threatened) go darker: the land is yellow-green
+  return d3.rgb(c);
+}
 const MAX_TILE_Z = 12;
 let worldP;
 let map = null; // the map currently drawn: projection, layers and tile grid
@@ -278,10 +246,12 @@ async function drawMap(b) {
 
   const defs = mapSvg.append("defs");
   defs.append("clipPath").attr("id", "pf-clip").append("path").attr("d", path({ type: "Sphere" }));
-  // Recolor GBIF's purple-yellow density tiles to one blue: brighter source = more records = more opaque.
+  // Recolor GBIF's purple-yellow density tiles to the bird's status colour: brighter source = more records = more opaque.
   const f = defs.append("filter").attr("id", "pf-range").attr("color-interpolation-filters", "sRGB");
+  const tint = rangeColor(b.status);
+  const [tr, tg, tb] = [tint.r, tint.g, tint.b].map((v) => (v / 255).toFixed(3));
   f.append("feColorMatrix").attr("type", "matrix").attr("result", "tint")
-    .attr("values", `0 0 0 0 ${RANGE_RGB[0]}  0 0 0 0 ${RANGE_RGB[1]}  0 0 0 0 ${RANGE_RGB[2]}  0.2 0.38 0.07 0 0.32`);
+    .attr("values", `0 0 0 0 ${tr}  0 0 0 0 ${tg}  0 0 0 0 ${tb}  0.2 0.38 0.07 0 0.32`);
   f.append("feComposite").attr("in", "tint").attr("in2", "SourceGraphic").attr("operator", "in");
 
   const zg = mapSvg.append("g"); // everything that pans and zooms
@@ -299,7 +269,8 @@ async function drawMap(b) {
 
   if (range) {
     title.textContent = `Where the ${b.name} has been recorded`;
-    legend.innerHTML = `<span><i class="pf-ramp"></i>Fewer → more records</span>`;
+    const t = rangeColor(b.status);
+    legend.innerHTML = `<span><i class="pf-ramp" style="background:linear-gradient(90deg, rgba(${t.r}, ${t.g}, ${t.b}, .42), rgba(${t.r}, ${t.g}, ${t.b}, .95))"></i>Fewer → more records</span>`;
     note.textContent = `${num(range.total)} GBIF records (density reflects observer coverage).`;
   } else {
     map.marker = zg.append("circle").attr("class", "pf-center").attr("r", 7)
@@ -437,30 +408,4 @@ export function findThumb(sci) {
   })();
   thumbCache.set(sci, entry);
   return entry.promise;
-}
-let photoSeq = 0;
-async function showPhoto(b) {
-  const seq = ++photoSeq;
-  const img = $(".pf-img");
-  const cap = $(".pf-photo figcaption");
-  img.innerHTML = '<div class="none">Looking for a photo…</div>';
-  cap.textContent = "";
-  try {
-    const { photo, page } = await findPhoto(b.sci);
-    if (seq !== photoSeq) return;
-    if (!photo) {
-      img.innerHTML = '<div class="none">No freely licensed photo found.</div>';
-      if (page?.fullurl) cap.innerHTML = `<a href="${esc(page.fullurl)}" target="_blank" rel="noopener">Read about it on Wikipedia</a>`;
-      return;
-    }
-    const { meta } = photo;
-    const artist = new DOMParser().parseFromString(meta.Artist?.value ?? "Unknown", "text/html").body.textContent.trim();
-    const license = meta.LicenseShortName?.value ?? "see file page";
-    const fileUrl = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(photo.name.replace(/ /g, "_"))}`;
-    img.innerHTML = `<img src="${esc(photo.src)}" alt="${esc(b.name)}">`;
-    cap.innerHTML = `Photo: ${esc(artist)}, ${meta.LicenseUrl ? `<a href="${esc(meta.LicenseUrl.value)}" target="_blank" rel="noopener">${esc(license)}</a>` : esc(license)},
-      via <a href="${esc(fileUrl)}" target="_blank" rel="noopener">Wikimedia Commons</a>`;
-  } catch {
-    if (seq === photoSeq) img.innerHTML = '<div class="none">Photo unavailable offline.</div>';
-  }
 }

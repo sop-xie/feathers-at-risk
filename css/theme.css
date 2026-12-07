@@ -243,6 +243,8 @@ circle.leaf.faded { opacity: .32; }
 .explore { --hi: #d6e1aa; --hi-lit: #dfe8b6; }
 .explore .atlas-info, .explore .atlas-body .legend { box-shadow: inset -4px -4px 0 var(--paper-2), inset 4px 4px 0 var(--hi-lit); }
 .explore .pills button:hover, .explore .reset:hover, .explore .search input:hover, .explore .jump-btn:hover { background: var(--hi-lit); }
+/* a picked button stays dark when hovered (the line above would wash it out) */
+.explore .pills button[aria-pressed="true"]:hover { background: var(--ink-2); color: var(--hi); border-color: var(--ink); }
 /* status swatches match the toned-down circles (same as PIXEL_SATURATE in atlas.js) */
 .explore .dot { filter: saturate(.75); }
 .tooltip { font-size: 17px; color: var(--ink-2); padding: 10px 12px; }

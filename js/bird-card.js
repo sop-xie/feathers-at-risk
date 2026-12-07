@@ -5,9 +5,9 @@
 //
 // A bird: { sci, name, status, mass (g), familyName, alone (only species in its family),
 //           habitat, diet, eggs: [fewest, most] or null, island (1/0), flightless (1/0),
-//           beak (mm), range (km²), familyThreat: { rate, threat, living } (detail cards) }
+//           beak (mm), range (km²) }
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
-import { findPhoto } from "./profile-lab.js";
+import { findPhoto } from "./profile.js";
 
 export const FAVOURITE = "Balaeniceps rex";
 // Our own photos, used instead of Wikipedia's. focus: which part stays in frame when the
@@ -64,13 +64,13 @@ const PHOTO_MAX = 800; // photos are kept at most this many pixels across
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmtMass = (g) => (g >= 1000 ? `${d3.format(".1~f")(g / 1000)} kg` : `${d3.format(g < 10 ? ".1~f" : ".0f")(g)} g`);
 const fmtNum = d3.format(",");
-const fmtPct = d3.format(".0%");
 const $ = (sel, root = document) => root.querySelector(sel);
 // The CSS colour token for a status (extinct in the wild shares extinct's grey).
 export const statusVar = (s) => `var(--${s === "EW" ? "ex" : s.toLowerCase()})`;
 
 // ---------- photos ----------
-// Each species' photo (at most PHOTO_MAX across), with its credit: { small, credit, focus }
+// Each species' photo (at most PHOTO_MAX across), with its credit:
+// { small, credit, focus, sources (URLs of bigger copies for the photo viewer, best first) }
 // or null. Fetched once per species.
 const photos = new Map();
 export const photoAsked = (sci) => photos.has(sci); // already fetched (or fetching)?
@@ -82,6 +82,7 @@ export function photoOf(b) {
       let img = local && await load(local.src).catch(() => null);
       let credit = local?.credit ?? "";
       const focus = img ? local.focus : null;
+      let sources = img ? [local.src] : []; // URLs for the photo viewer, best first
       if (!img) {
         const { photo } = await findPhoto(b.sci);
         if (!photo) return null;
@@ -90,12 +91,17 @@ export function photoOf(b) {
         const file = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(photo.name.replace(/ /g, "_"))}`;
         credit = `Photo: ${esc(artist)}, ${esc(m.LicenseShortName?.value ?? "see file")}, via <a href="${esc(file)}" target="_blank" rel="noopener">Wikimedia Commons</a>`;
         img = await load(photo.src);
+        // For the photo viewer: the same Commons file 1280px wide, else the original (when it's
+        // smaller than that, Commons won't scale up), else the card's own copy.
+        sources = /\/thumb\//.test(photo.src)
+          ? [photo.src.replace(/\/\d+px-([^/]+)$/, "/1280px-$1"), photo.src.replace("/thumb/", "/").replace(/\/[^/]+$/, ""), photo.src]
+          : [photo.src];
       }
       const w = Math.min(PHOTO_MAX, img.naturalWidth);
       const h = Math.round((w * img.naturalHeight) / img.naturalWidth);
       const small = Object.assign(document.createElement("canvas"), { width: w, height: h });
       small.getContext("2d").drawImage(img, 0, 0, w, h);
-      return { small, credit, focus };
+      return { small, credit, focus, sources };
     })().catch(() => null));
   }
   return photos.get(b.sci);
@@ -123,7 +129,7 @@ export async function paintCard(card, b) {
 
 // ---------- one card ----------
 // extra: more classes. "detail" (the atlas's pop-up) adds diet, where it breeds, beak length,
-// flightless and range size, and makes the card a little longer (css/atlas-lab.css).
+// flightless and range size, and makes the card a little longer (css/atlas.css).
 export function makeCard(b, extra = "", { photo = true } = {}) {
   const card = document.createElement("div");
   card.className = `bird-card ${extra}`;
@@ -144,9 +150,6 @@ export function fillCard(card, b, { photo = true } = {}) {
           <div>${icon("island")}<dt>Breeds on</dt><dd>${b.island ? "Islands only" : "Mainland"}</dd></div>
           <div>${icon("beak")}<dt>Beak length</dt><dd>${Number.isFinite(b.beak) && b.beak > 0 ? `${b.beak} mm` : "?"}</dd></div>
           <div>${icon("feather")}<dt>Flightless</dt><dd>${b.flightless ? "Yes" : "No"}</dd></div>` : "";
-  // the detail card's status row has a second line: how much of its family is threatened
-  const ft = isDetail && b.familyThreat;
-  const famLine = ft && ft.living ? `<span class="fam-line">${b.alone ? "Its family (just itself)" : "Its family"}: <b>${fmtPct(ft.rate)} threatened</b> (${fmtNum(ft.threat)} of ${fmtNum(ft.living)})</span>` : "";
   const rangeRow = isDetail ? `
           <div class="wide-row">${icon("globe")}<dt>Range size</dt><dd>${Number.isFinite(b.range) && b.range > 0 ? `${fmtNum(Math.round(b.range))} km²` : "?"}</dd></div>` : "";
   card.innerHTML = `
@@ -156,7 +159,7 @@ export function fillCard(card, b, { photo = true } = {}) {
         <div class="card-top"><span class="card-name">${esc(b.name)}</span>${hp(b.status)}</div>
         <div class="card-type">${esc(type)}</div>
         <dl class="card-stats">
-          <div class="status-row">${icon(b.status)}<dt>${RARITY[b.status]}</dt><dd>${STATUS_NAMES[b.status]}</dd>${famLine}</div>
+          <div class="status-row">${icon(b.status)}<dt>${RARITY[b.status]}</dt><dd>${STATUS_NAMES[b.status]}</dd></div>
           <div>${icon("weight")}<dt>Weight</dt><dd>${b.mass > 0 ? fmtMass(b.mass) : "?"}</dd></div>
           <div>${icon(HABITAT_ICON[b.habitat])}<dt>Habitat</dt><dd>${esc(b.habitat || "?")}</dd></div>${detail}
           <div class="eggs-row"><dt>Eggs</dt><dd>${eggs(b.eggs)}</dd></div>${rangeRow}

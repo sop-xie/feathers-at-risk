@@ -1,0 +1,386 @@
+/* The atlas (js/atlas.js) and its pop-up (js/profile.js): the trait buttons, finders, hover card,
+   intro, guide, spotlights and labels. Loaded after theme.css, so anything here wins. */
+
+/* status swatches match the circles (PIXEL_SATURATE in js/atlas.js) */
+.explore .dot { filter: saturate(.9); }
+
+/* The rings go through the pixel filter too. Under 3px wide, a line can slip between the
+   filter's sample points and break into dashes. */
+#chart .ring { stroke-width: 3; }
+#chart .ring.selected { stroke-width: 4; }
+
+/* ---------- the hover card (atlas.js: showCard) ----------
+   Hovering a species shows its bird card over the chart, in the top corner on the side away
+   from the pointer (top right while you're on the left half, top left on the right half).
+   It doesn't follow the pointer. */
+.hover-card {
+  position: absolute; top: 8px; right: 8px; width: clamp(200px, 17vw, 240px); z-index: 3; pointer-events: none; opacity: 0; translate: 0 6px; transition: opacity .15s, translate .15s;
+  filter: drop-shadow(0 6px 5px rgba(16, 35, 15, .3)) drop-shadow(0 2px 1px rgba(16, 35, 15, .25));
+}
+.hover-card.on { opacity: 1; translate: 0 0; }
+.hover-card.at-left { right: auto; left: 8px; }
+.hover-card .bird-card { width: 100%; }
+/* touch screens, and narrow ones (where the column goes under the chart): no hover card;
+   tapping or clicking a dot opens its pop-up */
+@media (hover: none), (max-width: 860px) { .hover-card { display: none; } }
+
+/* ---------- the detail card (in the pop-up) ----------
+   More stats (diet, where it breeds, beak, flightless, range size): the card is a little
+   longer than the deck's, and its picture a little shorter. */
+.bird-card.detail { aspect-ratio: 5 / 8.3; } /* just long enough for the extra rows */
+.bird-card.detail .card-art { height: 48cqw; }
+.bird-card.detail .card-type { top: 71cqw; }
+.bird-card.detail .card-stats { top: 80.5cqw; }
+.bird-card.detail .card-stats > div:not(.status-row, .eggs-row) dd { font-size: 4.4cqw; } /* room for 12 letters ("Invertebrate", "Islands only") */
+/* the range-size row: full width, like the eggs row */
+.card-stats > .wide-row { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; grid-template-rows: auto; }
+.card-stats > .wide-row .stat-icon { width: 5cqw; height: 5cqw; }
+.card-stats > .wide-row dd { margin: 0; text-align: right; font-size: 4.6cqw; }
+
+/* ---------- the pop-up, in the card's colours ----------
+   profile.js sets --status (the bird's status colour) and data-rarity. The box is framed
+   like its card: an ink border, a band of the status colour, a light line, and a gold line
+   for threatened birds; inside, everything is tinted with the status colour. */
+.profile .pf-dialog {
+  --tint: color-mix(in srgb, var(--status) 14%, var(--hi));
+  --tint-strong: color-mix(in srgb, var(--status) 38%, var(--hi));
+  --frame: 0 0 0 0 transparent;
+  padding: 14px; border: 4px solid var(--ink); border-radius: 0; background: var(--tint);
+  box-shadow: inset 0 0 0 9px var(--status), inset 0 0 0 12px var(--hi), var(--frame), 0 12px 48px rgba(0, 0, 0, .3);
+}
+.profile[data-rarity="VU"] .pf-dialog { --frame: inset 0 0 0 14px #e8b84a; }
+.profile[data-rarity="EN"] .pf-dialog, .profile[data-rarity="CR"] .pf-dialog { --frame: inset 0 0 0 15px #e8b84a; }
+.profile .pf-head { background: var(--tint-strong); border-bottom: 3px solid var(--ink); }
+.profile .pf-foot { background: transparent; border-top-color: color-mix(in srgb, var(--status) 45%, var(--rule)); }
+.profile .pf-grid { grid-template-columns: minmax(250px, 330px) 1fr; align-items: start; }
+.profile .pf-cardslot .bird-card { width: 100%; filter: drop-shadow(0 6px 5px rgba(16, 35, 15, .3)); }
+.profile .pf-cardslot .card-shine { opacity: 1; animation: glint 2.8s ease-in-out .6s infinite; } /* a glint, like the deck's picked card */
+.profile .pf-credit { margin: 10px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.profile .pf-credit a { color: inherit; }
+.profile .pf-close, .profile .pf-zoom button, .profile .pf-nav-btn { background: var(--hi); }
+@media (max-width: 820px) {
+  .profile .pf-dialog { padding: 12px; }
+  .profile .pf-grid { grid-template-columns: 1fr; }
+  .profile .pf-side { justify-self: center; width: min(300px, 80vw); }
+}
+@media (prefers-reduced-motion: reduce) { .profile .pf-cardslot .card-shine { animation: none; } }
+
+/* the hover card flying into the pop-up (atlas.js: flyCard) */
+.card-flight { position: fixed; z-index: 30; transform-origin: 0 0; pointer-events: none; filter: drop-shadow(0 10px 10px rgba(16, 35, 15, .35)); }
+.card-flight .bird-card { position: absolute; left: 0; top: 0; width: 100%; }
+
+/* ---------- a bigger atlas ----------
+   The chart is as big as the screen's height allows (under the bar above it), with a narrow
+   column on its left for the color key and the trait comparison. The search box sits at the
+   top right, on the trait buttons' row, lined up with the chart's right edge. */
+.explore .atlas { --chart-w: calc((100svh - 72px) * 1.5); --side: 240px; /* room for the hover card */ max-width: calc(var(--chart-w) + var(--side) + 24px); }
+/* the search box, on the right */
+.explore .atlas-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.explore .atlas-head .search { flex: 0 1 280px; margin-left: auto; }
+.explore .atlas-body {
+  display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: 24px; align-items: start;
+  grid-template-areas: "side stage";
+}
+.explore .atlas-body .stage { grid-area: stage; width: 100%; max-width: none; }
+.chart-wrap { position: relative; }
+.atlas-side { grid-area: side; position: relative; align-self: stretch; display: flex; flex-direction: column; gap: 16px; padding-top: 46px; } /* level with the chart's top */
+
+/* the trait buttons: a panel like the key's, buttons wrapping to the column's width.
+   Weight is last, so its slider opens underneath without moving the others. */
+.explore .atlas-side .pills {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 10px 12px 12px; background: var(--hi);
+  box-shadow: 0 0 0 2px var(--ink-2), 3px 3px 0 2px var(--ink-2);
+}
+.explore .atlas-side .pills-label { flex-basis: 100%; font-size: 9px; }
+.explore .atlas-side .pills button { font-size: 16px; padding: 3px 9px; box-shadow: 2px 2px 0 var(--ink-2); }
+.explore .atlas-side .weight-pill { display: contents; }
+.explore .atlas-side .weight-slider {
+  flex: 1 1 100%; min-width: 0; box-sizing: border-box; margin: -8px 0 0; padding: 6px 8px; gap: 8px;
+  box-shadow: 2px 2px 0 var(--ink-2);
+}
+.explore .atlas-side #weight-range { flex: 1 1 0; width: 0; min-width: 60px; }
+.explore .atlas-side .weight-slider output { min-width: 0; flex: none; }
+
+/* the color key: small squares in one column, like a bar chart's key */
+.explore .atlas-side .legend {
+  display: block; margin: 0; padding: 10px 12px 11px; border: 0; background: var(--hi);
+  box-shadow: 0 0 0 2px var(--ink-2), 3px 3px 0 2px var(--ink-2);
+  font-size: 14px; line-height: 1.15;
+}
+.explore .atlas-side .legend .key { gap: 6px; }
+.explore .atlas-side .legend .key-title { font-size: 9px; }
+.explore .atlas-side .legend .key-items { flex-direction: column; align-items: flex-start; gap: 4px; }
+.explore .atlas-side .legend .group { gap: 4px; padding-left: 7px; border-left: 2px solid var(--ink-2); }
+.explore .atlas-side .legend .group-label { padding: 0; border: 0; font-size: 11px; text-align: left; }
+.explore .atlas-side .legend .group-items { flex-direction: column; gap: 4px; }
+.explore .atlas-side .legend .item { gap: 6px; }
+.explore .atlas-side .legend .dot { width: 10px; height: 10px; }
+
+/* what's in view: the sentence is for screen readers only (it still announces changes);
+   the bars comparing a trait with the rest show under the key while a trait is picked */
+.atlas-side .readout { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.explore .atlas-side .atlas-info {
+  padding: 10px 12px 11px; border: 0; background: var(--hi);
+  box-shadow: 0 0 0 2px var(--ink-2), 3px 3px 0 2px var(--ink-2);
+}
+.explore .atlas-side .atlas-info:has(.compare.empty) { padding: 0; background: none; box-shadow: none; }
+.atlas-side .compare { max-width: none; min-height: 0; margin: 0; font-size: 13px; }
+.atlas-side .compare.empty { display: none; }
+.atlas-side .cmp-row { grid-template-columns: 1fr 36px; gap: 2px 8px; margin: 4px 0; }
+.atlas-side .cmp-lab { grid-column: 1 / -1; }
+
+/* zoom out: top left, before the crumbs; bigger than the story's */
+.stage-bar .reset { font-size: 20px; padding: 6px 14px; gap: 8px; } /* this pixel font runs small: the sort buttons are 17px */
+.stage-bar .reset svg { width: 17px; height: 17px; }
+/* the page's title: dark green, bigger, with a stepped pixel shadow for depth */
+.explore .lead-in h2 {
+  color: var(--ink); font-size: clamp(24px, 2.6vw, 36px);
+  text-shadow: .04em .04em 0 var(--ink-2), .08em .08em 0 var(--mid), .12em .12em 0 var(--mid), .16em .16em 0 var(--paper-2);
+}
+
+/* narrower screens: the key and comparison go under the chart, the key in a row */
+@media (max-width: 860px) {
+  .explore .atlas-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "side"; gap: 14px; }
+  .atlas-side { padding-top: 0; }
+  .explore .atlas-side .legend .key-items, .explore .atlas-side .legend .group-items { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+  .explore .atlas-head .search { flex-basis: 100%; margin-left: 0; }
+}
+
+/* "flagged as possibly extinct", under the scientific name */
+.profile .pf-flag { margin: 2px 0 0; font-family: var(--sans); font-size: 15px; color: var(--ink-2); }
+
+/* ---------- the pop-up fits on one screen ----------
+   The card and the map are sized from the screen's height (what's left after the header,
+   footer and margins), so there's nothing to scroll to. */
+@media (min-width: 821px) {
+  .profile { padding: 18px 24px; }
+  .profile .pf-head { padding: 14px 24px; }
+  .profile .pf-grid { --room: calc(100svh - 250px); grid-template-columns: min(330px, calc((var(--room) - 50px) / 1.72)) minmax(0, 1fr); gap: 24px; padding: 18px 24px; }
+  .profile .pf-map svg { max-height: calc(var(--room) - 90px); }
+  .profile .pf-foot { padding: 8px 24px; }
+}
+
+/* ---------- weight slider ----------
+   The Weight pill grows a slider while it's on: one box, the pill on the left. */
+.weight-pill { display: inline-flex; align-items: stretch; }
+.weight-pill.on > button { box-shadow: none; }
+.weight-slider {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 0 10px; margin-left: -3px;
+  background: var(--hi); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink-2);
+  font-family: var(--sans); color: var(--ink); cursor: pointer;
+}
+.weight-slider[hidden] { display: none; }
+/* "over 1 kg" with the species count tucked under it */
+.weight-slider output { display: grid; grid-template-columns: auto 1fr; column-gap: 5px; align-items: baseline; min-width: 6.4em; font-size: 15px; line-height: 1; white-space: nowrap; }
+.weight-slider output b { font-weight: 400; font-size: 19px; }
+.weight-slider output small { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); }
+/* pixel track and a square thumb */
+#weight-range { -webkit-appearance: none; appearance: none; width: 120px; height: 20px; margin: 0; background: transparent; cursor: pointer; }
+#weight-range::-webkit-slider-runnable-track {
+  height: 6px; background: var(--paper-2);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  background-image: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px calc((100% - 2px) / 9));
+  background-size: 100% 100%;
+}
+#weight-range::-moz-range-track { height: 6px; background: var(--paper-2); box-shadow: inset 0 0 0 2px var(--ink); }
+#weight-range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 20px; margin-top: -7px;
+  background: var(--ink); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--hi), 2px 2px 0 var(--ink-2); border-radius: 0;
+}
+#weight-range::-moz-range-thumb { width: 14px; height: 20px; background: var(--ink); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--hi); border-radius: 0; }
+#weight-range:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* ---------- photo viewer (js/photo-viewer.js) ----------
+   Click the pop-up card's picture: the photo, big, in a pixel frame, with its credit. */
+.card-art.zoomable { cursor: zoom-in; }
+.card-art.zoomable:hover canvas.main { filter: brightness(1.06); }
+.card-art.zoomable:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.photo-viewer {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
+  padding: 56px 24px 24px; background: rgba(16, 35, 15, .82); cursor: zoom-out;
+}
+.photo-viewer[hidden] { display: none; }
+.pv-frame {
+  margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  max-width: min(1200px, 100%); max-height: 100%; cursor: default;
+}
+.pv-img {
+  display: block; max-width: 100%; max-height: calc(100svh - 150px); width: auto; height: auto;
+  border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--hi), 8px 8px 0 4px rgba(0, 0, 0, .35);
+  background: var(--paper-2); cursor: default;
+}
+.pv-frame figcaption {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 14px;
+  padding: 6px 12px; background: var(--hi); border: 3px solid var(--ink);
+  font-family: var(--sans); color: var(--ink-2); font-size: 16px; text-align: center; max-width: 100%;
+}
+.pv-name { font-weight: 400; font-size: 22px; color: var(--ink); }
+.pv-credit a { color: var(--ink); }
+.pv-close {
+  position: absolute; top: 14px; right: 18px; font-family: var(--sans); font-size: 19px;
+  padding: 5px 12px; color: var(--ink); background: var(--hi); border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink-2); border-radius: 0; cursor: pointer;
+}
+.pv-close:hover { background: var(--hi-lit, #f3f7e2); }
+.pv-close:focus-visible { outline: 3px solid var(--hi); outline-offset: 2px; }
+
+/* ---------- the intro (atlas.js: setupIntro) ----------
+   Over the chart and left column: a big line, then the trait buttons, one at a time in a
+   row. They then fly to their places in the left column. */
+.explore .atlas-body { position: relative; }
+.atlas-intro {
+  position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+}
+.atlas-intro.leaving { pointer-events: none; }
+.atlas-body.intro-on .atlas-side .pills button { visibility: hidden; } /* their copies are on the way */
+.atlas-body.intro-on .atlas-side .weight-slider { visibility: hidden; }
+.ai-inner { max-width: 980px; display: flex; flex-direction: column; align-items: center; gap: 34px; text-align: center; }
+.ai-title {
+  margin: 0; font-family: var(--pixel); font-size-adjust: none; font-weight: 400;
+  font-size: clamp(24px, 3.2vw, 46px); line-height: 1.3; color: var(--ink); text-shadow: .08em .08em 0 var(--mid);
+}
+.ai-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 16px; }
+.ai-pill { opacity: 0; translate: 0 10px; transition: opacity .35s, translate .35s cubic-bezier(.2, .8, .2, 1); }
+.ai-list li.in .ai-pill { opacity: 1; translate: 0 0; }
+.ai-pill {
+  transform-origin: 0 0; font-family: var(--sans); font-size: 22px; padding: 5px 14px; cursor: pointer;
+  color: var(--ink); background: var(--hi); border: 3px solid var(--ink); border-radius: 0; box-shadow: 3px 3px 0 var(--ink-2);
+}
+.ai-pill[aria-pressed="true"] { background: var(--ink); color: var(--hi); }
+.ai-pill:hover { background: var(--hi-lit); }
+.ai-pill[aria-pressed="true"]:hover { background: var(--ink-2); }
+.ai-title { opacity: 0; translate: 0 10px; transition: opacity .5s, translate .5s cubic-bezier(.2, .8, .2, 1); }
+.atlas-intro.play .ai-title { opacity: 1; translate: 0 0; }
+/* leaving: everything but the flying buttons fades */
+.atlas-intro.leaving .ai-title, .atlas-intro.leaving .ai-hint, .atlas-intro.leaving .ai-skip { opacity: 0; transition: opacity .3s; transition-delay: 0s; }
+/* the small line under the buttons, once they're all in */
+.ai-hint { margin: -14px 0 0; font-family: var(--sans); font-size: 18px; color: var(--ink-2); opacity: 0; transition: opacity .4s; }
+.atlas-intro.hint .ai-hint { opacity: 1; }
+.ai-skip {
+  position: absolute; right: 16px; bottom: 16px; font-family: var(--sans); font-size: 17px; padding: 4px 12px;
+  color: var(--ink-2); background: transparent; border: 3px dashed var(--ink-2); border-radius: 0; cursor: pointer;
+}
+.ai-skip:hover { color: var(--ink); border-style: solid; background: var(--hi); }
+@media (prefers-reduced-motion: reduce) {
+  .ai-title, .ai-pill { transition: none; }
+}
+
+/* ---------- the "Your bird" guide (atlas.js: updateGuide) ----------
+   The next circle to click glows red (no note: they can work out the rest). */
+/* Only the outside glows: a light red edge just outside the circle, and a soft halo
+   beyond it that pulses outward (over neighbouring circles if they're close). */
+#chart .guide-ring { --glow: #dc4f48; }
+#chart .guide-ring circle { fill: none; stroke: var(--glow); vector-effect: non-scaling-stroke; }
+#chart .guide-ring .edge { stroke-width: 4; }
+#chart .guide-ring .halo {
+  stroke-width: 12; opacity: .5; transform-box: fill-box; transform-origin: center;
+  animation: guide-pulse 1.3s ease-in-out infinite;
+}
+@keyframes guide-pulse { 50% { opacity: .15; transform: scale(1.06); } }
+/* a button to click next (a crumb, or the All birds trait) pulses red */
+.guide-glow { animation: guide-btn 1.3s ease-in-out infinite; }
+@keyframes guide-btn {
+  0%, 100% { box-shadow: 0 0 0 3px var(--cr), 3px 3px 0 3px var(--ink-2); }
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--cr) 35%, transparent), 3px 3px 0 3px var(--ink-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chart .guide-ring .halo, .guide-glow { animation: none; }
+}
+/* the bird finders, under the trait buttons: full width, one above the other */
+.atlas-side .finders { display: flex; flex-direction: column; gap: 8px; }
+.explore .atlas-side .finders .jump-btn { width: 100%; text-align: left; font-size: 17px; padding: 5px 11px; box-shadow: 3px 3px 0 var(--ink-2); }
+/* a finder while its guide is on */
+/* red with white text; while its guide is on, a darker red, pressed in */
+.explore .jump-btn.jump-mine { background: var(--cr); color: #fff; border-color: var(--cr); }
+.explore .jump-btn.jump-mine:hover { background: color-mix(in srgb, var(--cr) 85%, #fff); color: #fff; border-color: var(--cr); }
+.explore .jump-btn.jump-mine[aria-pressed="true"], .explore .jump-btn.jump-mine[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--cr) 70%, #000); color: #fff; border-color: color-mix(in srgb, var(--cr) 70%, #000);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .35); translate: 2px 2px;
+}
+
+/* ---------- the bar above the chart ----------
+   Zoom out and the trail stay on the left at every level; the sort buttons (inside a
+   family) take the right. Everything's a size smaller than the story's, and a long trail
+   wraps inside its own box rather than pushing the sort buttons onto a second line. */
+.explore .stage-bar { flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; }
+.explore .stage-bar .crumbs { flex: 0 1 auto; min-width: 0; font-size: 14px; line-height: 1.6; padding: 5px 10px; }
+.explore .stage-bar .crumbs > * { white-space: nowrap; } /* a name never breaks in the middle */
+.explore .stage-bar .crumbs .sep { margin: 0 4px; }
+.explore .stage-bar .stage-actions { flex: none; flex-wrap: nowrap; }
+.explore .stage-bar .sort-tabs button { font-size: 15px; padding: 4px 9px; }
+.explore .stage-bar .reset { flex: none; font-size: 18px; padding: 5px 12px; }
+
+/* ---------- less space between the title and the atlas ----------
+   Tighter margins, and the search box moves up onto the line under the title (the line's
+   text is short and on the left; the box is on the right). */
+.explore .lead-in h2 { margin-bottom: 6px; }
+.explore .lead-in .dek { margin-bottom: 10px; }
+@media (min-width: 861px) {
+  .explore .atlas-head { margin-top: -50px; margin-bottom: 14px; pointer-events: none; }
+  .explore .atlas-head > * { pointer-events: auto; }
+}
+
+/* ---------- spotlight (atlas.js: spotlight) ----------
+   After the intro: everything dims but "Find your bird", with a note beside it. Clicks go
+   straight through (the button still works); any click puts the lights back on. */
+.atlas-spot {
+  position: fixed; z-index: 34; pointer-events: none; /* above the pop-up and the card's flight, under the viewers */
+  box-shadow: 0 0 0 200vmax rgba(16, 35, 15, .62);
+  outline: 3px solid #fff; outline-offset: 0;
+  animation: spot-pulse 1.4s ease-in-out infinite;
+}
+@keyframes spot-pulse { 50% { outline-offset: 5px; outline-color: rgba(255, 255, 255, .55); } }
+.atlas-spot-note {
+  position: fixed; z-index: 35; margin: 0; pointer-events: none;
+  padding: 10px 14px; background: var(--hi); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink-2);
+  font-family: var(--sans); font-size: 21px; line-height: 1.25; color: var(--ink);
+}
+/* a pixel arrow pointing at the spotlit thing, on whichever side the note sits */
+.atlas-spot-note::before { content: ""; position: absolute; border: 8px solid transparent; }
+.atlas-spot-note[data-side="right"]::before { left: -14px; top: 50%; translate: 0 -50%; border-left: 0; border-right-color: var(--ink); }
+.atlas-spot-note[data-side="left"]::before { right: -14px; top: 50%; translate: 0 -50%; border-right: 0; border-left-color: var(--ink); }
+.atlas-spot-note[data-side="below"]::before { left: calc(var(--ax, 32px) - 8px); top: -14px; border-top: 0; border-bottom-color: var(--ink); }
+.atlas-spot-note[data-side="above"]::before { left: calc(var(--ax, 32px) - 8px); bottom: -14px; border-bottom: 0; border-top-color: var(--ink); }
+.atlas-spot-note[data-side="inside"]::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .atlas-spot { animation: none; } }
+
+/* ---------- card viewer (js/card-viewer.js) ----------
+   Click the pop-up's card: the same card, as big as the screen allows, laid out at that size. */
+.profile .pf-cardslot .bird-card.zoomable-card { cursor: zoom-in; }
+.profile .pf-cardslot .bird-card.zoomable-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.card-viewer {
+  position: fixed; inset: 0; z-index: 38; display: grid; place-items: center; padding: 24px;
+  background: rgba(16, 35, 15, .82); cursor: zoom-out;
+}
+.card-viewer[hidden] { display: none; }
+.cv-stage .bird-card {
+  width: min(calc((100svh - 64px) * 5 / 8.3), calc(100vw - 48px));
+  filter: drop-shadow(0 14px 14px rgba(0, 0, 0, .4));
+}
+.cv-stage .bird-card:not(.detail) { width: min(calc((100svh - 64px) * 5 / 7), calc(100vw - 48px)); }
+/* the big card's picture opens the photo (the rest of the big card closes it) */
+.card-viewer .card-art.zoomable { cursor: zoom-in; }
+.card-viewer .card-art.zoomable:hover canvas.main { filter: brightness(1.06); }
+/* "Skip guide": big white underlined text on the dimmed page, at the bottom middle */
+.atlas-spot-skip {
+  position: fixed; z-index: 35; left: 50%; bottom: 28px; translate: -50% 0; cursor: pointer; padding: 6px 10px; margin: 0;
+  font-family: var(--sans); font-size: 24px; color: #fff; background: none; border: 0; border-radius: 0;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px;
+}
+.atlas-spot-skip:hover { text-decoration-thickness: 3px; color: var(--hi); }
+.atlas-spot-skip:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* Skip, under the finders while a guide is on */
+.guide-skip {
+  align-self: flex-start; font-family: var(--sans); font-size: 15px; padding: 3px 10px; cursor: pointer;
+  color: var(--ink-2); background: transparent; border: 2px dashed var(--ink-2); border-radius: 0;
+}
+.guide-skip[hidden] { display: none; }
+.guide-skip:hover { color: var(--ink); border-style: solid; background: var(--hi); }
+
+/* ---------- chart labels: bigger (sizes in chart units; keep LABEL_NAME / LABEL_STAT in
+   atlas.js in step, it uses them to decide what fits in a circle) ---------- */
+.explore .labels .l1 { font-size: 22px; }
+.explore .labels .l2 { font-size: 18px; }
+.explore .notes text { font-size: 20px; }

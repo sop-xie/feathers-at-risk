@@ -1,7 +1,10 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { birdRows } from "./data.js";
 import { ORDER_NAMES, FAMILY_NAMES } from "./names.js";
-import { openProfile, closeProfile, profileOpen, findThumb, peekThumb } from "./profile.js";
+import { openProfile, closeProfile, profileOpen } from "./profile.js";
+import { makeCard, fillCard, paintCard, photoOf, photoAsked, fitType, statusVar } from "./bird-card.js";
+import { openPhoto, closePhoto } from "./photo-viewer.js";
+import { openCard, closeCard, cardOpen } from "./card-viewer.js";
 
 // ---------- constants ----------
 const SIZE = 800;   // the pack is laid out in an 800 x 800 square
@@ -24,11 +27,16 @@ const LIVING = ["LC", "NT", "VU", "EN", "CR"];
 const THREATENED = new Set(["VU", "EN", "CR"]);
 const GONE = new Set(["EW", "EX"]);
 
+// Weight slider stops, in grams (a log-ish scale, since bird weights span 2 g to 100 kg).
+const MASS_STOPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+let minMass = 1000;
+
 const FILTERS = {
   all: { label: null, test: () => true },
   sea: { label: "seabirds", test: (b) => b.habitat === "Sea" },
   island: { label: "island-only breeders", test: (b) => b.island === 1 },
-  heavy: { label: "birds over 1 kg", test: (b) => b.mass >= 1000 },
+  // The weight slider sets minMass; the label follows it.
+  heavy: { get label() { return `birds over ${fmtMass(minMass)}`; }, test: (b) => b.mass >= minMass },
   flightless: { label: "flightless birds", test: (b) => b.flightless === 1 },
 };
 
@@ -52,9 +60,9 @@ const CALLOUTS_BY_FILTER = {
     ["Procellariiformes", (s) => [["Albatrosses & petrels", true], [`${pct(s.rate)} of island breeders`], ["are threatened"]]],
   ],
   heavy: [
-    ["Accipitriformes", (s) => [["Hawks & eagles", true], [`${pct(s.rate)} over 1 kg threatened`]]],
-    ["Anseriformes", (s) => [["Ducks, geese & swans", true], [`only ${pct(s.rate)} over 1 kg`], ["are threatened"]]],
-    ["Galliformes", (s) => [["Gamebirds", true], [`${pct(s.rate)} over 1 kg threatened`]]],
+    ["Accipitriformes", (s) => [["Hawks & eagles", true], [`${pct(s.rate)} over ${fmtMass(minMass)}`], ["are threatened"]]],
+    ["Anseriformes", (s) => [["Ducks, geese & swans", true], [`${pct(s.rate)} over ${fmtMass(minMass)}`], ["are threatened"]]],
+    ["Galliformes", (s) => [["Gamebirds", true], [`${pct(s.rate)} over ${fmtMass(minMass)}`], ["are threatened"]]],
   ],
   flightless: [
     ["Sphenisciformes", (s) => [["Penguins", true], [`${pct(s.rate)} threatened`]]],
@@ -157,7 +165,41 @@ svg.append("rect").attr("class", "bg")
   .attr("x", -MARGIN).attr("width", SIZE + 2 * MARGIN).attr("height", SIZE)
   .on("click", () => zoomOut());
 
-const world = svg.append("g");
+// The circles are drawn through a filter that snaps them to a grid of chunky pixels (and
+// tones their colors down a little), to match the story's handheld-screen look. The block
+// size is fixed in screen pixels, so it stays the same at every zoom (see sizePixels).
+// Labels, notes and the hover rings are drawn above it, unfiltered, so they stay sharp.
+const PIXEL_PX = 2;        // one block, in CSS pixels (2 is the smallest that renders reliably)
+const PIXEL_SATURATE = 0.9; // keep in step with .explore .dot in css/atlas.css
+const pixelFilter = svg.append("defs").append("filter").attr("id", "atlas-pixels")
+  .attr("filterUnits", "userSpaceOnUse").attr("primitiveUnits", "userSpaceOnUse")
+  .attr("x", -MARGIN).attr("y", 0).attr("width", SIZE + 2 * MARGIN).attr("height", SIZE)
+  .attr("color-interpolation-filters", "sRGB");
+// One sample point per block (a tiny flood, tiled), the picture kept only at those points,
+// then each point spread over its block.
+const pxFlood = pixelFilter.append("feFlood").attr("flood-color", "#000").attr("flood-opacity", 1);
+const pxCell = pixelFilter.append("feComposite").attr("result", "cell");
+pixelFilter.append("feTile").attr("in", "cell").attr("result", "grid");
+pixelFilter.append("feComposite").attr("in", "SourceGraphic").attr("in2", "grid").attr("operator", "in").attr("result", "samples");
+const pxSpread = pixelFilter.append("feMorphology").attr("in", "samples").attr("operator", "dilate");
+pixelFilter.append("feColorMatrix").attr("type", "saturate").attr("values", PIXEL_SATURATE);
+function sizePixels() {
+  const unitsWide = SIZE + 2 * MARGIN;
+  const pxPerUnit = svg.node().getBoundingClientRect().width / unitsWide || 1;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Whole device pixels only: Chrome rounds the filter to the pixel grid, and below 2 device
+  // pixels a block can lose its sample point and the circles vanish.
+  const blockPx = Math.max(2, Math.round(PIXEL_PX * dpr)) / dpr;
+  const block = blockPx / pxPerUnit; // one block, in chart units
+  const dot = 1 / (pxPerUnit * dpr); // one device pixel
+  pxFlood.attr("x", -MARGIN + block / 2).attr("y", block / 2).attr("width", dot).attr("height", dot);
+  pxCell.attr("x", -MARGIN).attr("y", 0).attr("width", block).attr("height", block);
+  pxSpread.attr("radius", block / 2);
+}
+sizePixels();
+new ResizeObserver(sizePixels).observe(svg.node());
+const pixelLayer = svg.append("g").attr("filter", "url(#atlas-pixels)");
+const world = pixelLayer.append("g");
 const groups = root.descendants().filter((n) => n.depth > 0 && n.children);
 const leaves = root.leaves();
 
@@ -181,11 +223,15 @@ const leafCircles = world.append("g").selectAll("circle").data(leaves).join("cir
   .attr("fill", (d) => (GONE.has(d.data.bird.status) ? "none" : STATUS[d.data.bird.status].color))
   .style("pointer-events", "all");
 
-const hoverRing = world.append("circle").attr("class", "ring").style("display", "none");
+// Same transform as world (see zoomTo), drawn above it and pixelated the same way, so the
+// hover and selection rings and the magnifier have the same stepped edges as the circles.
+// (The filter goes on an outer group: on the zoomed group itself, its blocks would zoom too.)
+const worldTop = svg.append("g").attr("pointer-events", "none").attr("filter", "url(#atlas-pixels)").append("g");
+const hoverRing = worldTop.append("circle").attr("class", "ring").style("display", "none");
 // Hovering a species grows it into a bigger copy of its dot. The copy ignores the
 // pointer, so the dots under it can still be hovered.
-const mag = world.append("circle").attr("class", "mag").attr("pointer-events", "none").style("display", "none");
-const selectedRing = world.append("circle").attr("class", "ring selected").style("display", "none");
+const mag = worldTop.append("circle").attr("class", "mag").attr("pointer-events", "none").style("display", "none");
+const selectedRing = worldTop.append("circle").attr("class", "ring selected").style("display", "none");
 const labelLayer = svg.append("g").attr("class", "labels").attr("pointer-events", "none");
 const sortOverlay = svg.append("g").attr("class", "sort-overlay").attr("pointer-events", "none");
 const notesLayer = svg.append("g").attr("class", "notes").attr("pointer-events", "none");
@@ -340,7 +386,9 @@ function drawSortOverlay() {
 function zoomTo(v) {
   view = v;
   const k = SIZE / v[2];
-  world.attr("transform", `translate(${SIZE / 2},${SIZE / 2}) scale(${k}) translate(${-v[0]},${-v[1]})`);
+  const t = `translate(${SIZE / 2},${SIZE / 2}) scale(${k}) translate(${-v[0]},${-v[1]})`;
+  world.attr("transform", t);
+  worldTop.attr("transform", t);
   drawLabels();
   drawSortOverlay();
 }
@@ -372,39 +420,102 @@ const isDarkFill = (d) => {
   return Number.isFinite(lab.l) && lab.l < 52;
 };
 
+// ---------- labels ----------
+// Sizes in chart units (the chart is drawn 1200 wide); keep in step with css/atlas.css.
+const LABEL_NAME = 22, LABEL_STAT = 18, LABEL_GLYPH = 0.52; // a VT323 letter is about half its size wide
+const textW = (str, size) => str.length * size * LABEL_GLYPH;
+// The ways to split a name over n lines at spaces, most even first (longest line shortest).
+function splits(name, n) {
+  const words = name.split(" ");
+  if (n === 1) return [[name]];
+  if (words.length < n) return [];
+  const out = [];
+  const go = (start, left, acc) => {
+    if (left === 1) { out.push([...acc, words.slice(start).join(" ")]); return; }
+    for (let i = start + 1; i <= words.length - left + 1; i++) go(i, left - 1, [...acc, words.slice(start, i).join(" ")]);
+  };
+  go(0, n, []);
+  return out.sort((a, b) => Math.max(...a.map((l) => l.length)) - Math.max(...b.map((l) => l.length)));
+}
+// Does a block of lines ([text, "name" | "stat"]) at scale s fit in a circle of radius r?
+// A box fits if its corners are inside the circle (with a margin).
+const blockFits = (lines, s, r) => {
+  const w = Math.max(...lines.map(([t, kind]) => textW(t, (kind === "name" ? LABEL_NAME : LABEL_STAT) * s)));
+  const h = lines.reduce((sum, [, kind]) => sum + (kind === "name" ? LABEL_NAME : LABEL_STAT) * s * 1.15, 0);
+  return (w / 2) ** 2 + (h / 2) ** 2 <= (r * 0.9) ** 2;
+};
+// What goes inside a circle of radius r (chart units), as { lines, s }: the richest content
+// that fits (a callout's whole note, else name and stat, else the name alone), with the name
+// on one to three lines, at the biggest size that fits. Bigger circles may have bigger type
+// (up to 1.8x); to fit, type may shrink to 0.75x. null: nothing fits (a callout then goes
+// outside, with a line to its circle).
+const LABEL_SCALES = [1.8, 1.6, 1.4, 1.2, 1, 0.85, 0.75];
+function labelFor(d, r, callout) {
+  if (r < 20) return null;
+  const name = commonName(d);
+  const stat = d.data.bird ? STATUS[d.data.bird.status].name : (() => { const st = stats(d); return st.living ? `${pct(st.rate)} threatened` : "No living matches"; })();
+  const named = (text) => [1, 2, 3].flatMap((n) => splits(text, n)).map((ls) => ls.map((t) => [t, "name"]));
+  const tiers = [];
+  if (callout) {
+    const [head, ...rest] = callout(stats(d), share(d));
+    tiers.push(named(head[0]).map((ls) => [...ls, ...rest.map(([t]) => [t, "stat"])]));
+  }
+  tiers.push(named(name).map((ls) => [...ls, [stat, "stat"]]));
+  tiers.push(named(name));
+  const most = Math.min(1.8, Math.max(1, r / 100));
+  for (const tier of tiers) {
+    for (const sc of LABEL_SCALES.filter((x) => x <= most)) {
+      const lines = tier.find((ls) => blockFits(ls, sc, r)); // fewest lines first
+      if (lines) return { lines, s: sc };
+    }
+  }
+  return null;
+}
+// Callouts that fit inside their circle at the view the camera is heading to.
+function calloutsInside() {
+  const out = new Map();
+  if (focus !== root) return out;
+  const k = SIZE / (focus.r * 2.05);
+  for (const [orderName, lines] of CALLOUTS_BY_FILTER[filterKey] ?? []) {
+    const node = groups.find((n) => n.data.name === orderName);
+    if (!node?.value || node.r <= 0) continue;
+    const fit = labelFor(node, node.r * k, lines);
+    if (fit) out.set(node, fit);
+  }
+  return out;
+}
+
 function drawLabels() {
   const k = SIZE / view[2];
   // Label the focus's children: orders or families, or species when they are big enough.
+  // At the top, a note about an order goes inside its circle when it fits (see drawNotes).
   const kids = (focus.children ?? []).filter((d) => d.r > 0 && d.value > 0);
-  const activeCallouts = focus === root ? (CALLOUTS_BY_FILTER[filterKey] ?? []) : [];
-  const called = new Set(activeCallouts.map((c) => c[0]));
-  const second = (d) => {
-    if (d.data.bird) return STATUS[d.data.bird.status].name;
-    const s = stats(d);
-    return s.living ? `${pct(s.rate)} threatened` : "No living matches";
-  };
-  const charW = parseFloat(token("--label-char-w", "7.4")) || 7.4;
-  const shown = kids.filter((d) => {
-    if (called.has(d.data.name)) return false;
+  const callouts = new Map(focus === root ? (CALLOUTS_BY_FILTER[filterKey] ?? []).map(([n, f]) => [n, f]) : []);
+  const shown = [];
+  for (const d of kids) {
     const [, , r] = targetPos(d);
-    const width = Math.max(commonName(d).length, second(d).length * 0.82) * charW;
-    return r * k > 32 && width < r * k * 1.85;
-  });
+    const lines = labelFor(d, r * k, callouts.get(d.data.name));
+    if (lines) shown.push([d, lines]);
+  }
   labelLayer.selectAll("g.label")
-    .data(shown, (d) => d.data.name)
-    .join((enter) => {
-      const g = enter.append("g").attr("class", "label");
-      g.append("text").attr("class", "l1").attr("dy", "-0.2em");
-      g.append("text").attr("class", "l2").attr("dy", "1.05em");
-      return g;
-    })
-    .classed("on-dark", isDarkFill)
-    .attr("transform", (d) => {
+    .data(shown, ([d]) => d.data.name)
+    .join((enter) => enter.append("g").attr("class", "label"))
+    .classed("on-dark", ([d]) => isDarkFill(d))
+    .attr("transform", ([d]) => {
       const [x, y] = targetPos(d);
       return `translate(${toScreen(x, y)})`;
     })
-    .call((g) => g.select(".l1").text((d) => commonName(d)))
-    .call((g) => g.select(".l2").text(second));
+    .each(function ([, { lines, s: sc }]) {
+      // One text per line, the block centred on the circle.
+      const size = ([, kind]) => (kind === "name" ? LABEL_NAME : LABEL_STAT) * sc;
+      const hs = lines.map((l) => size(l) * 1.15);
+      let y = -hs.reduce((a, b) => a + b, 0) / 2;
+      d3.select(this).selectAll("text").data(lines).join("text")
+        .attr("class", ([, kind]) => (kind === "name" ? "l1" : "l2"))
+        .style("font-size", (l) => `${size(l)}px`)
+        .attr("y", (_, i) => { const top = y; y += hs[i]; return top + hs[i] * 0.78; })
+        .text(([t]) => t);
+    });
 }
 
 function drawNotes() {
@@ -415,9 +526,10 @@ function drawNotes() {
   const [rx, ry] = toScreen(root.x, root.y);
   const R = root.r * (SIZE / view[2]);
   const placed = [];
+  const inside = calloutsInside(); // those are in their circles already (drawLabels)
   for (const [orderName, lines] of activeCallouts) {
     const node = groups.find((n) => n.data.name === orderName);
-    if (!node || !node.value || node.r <= 0) continue;
+    if (!node || !node.value || node.r <= 0 || inside.has(node)) continue;
     const [cx, cy] = toScreen(node.x, node.y);
     const dist = Math.hypot(cx - rx, cy - ry) || 1;
     const dx = (cx - rx) / dist;
@@ -429,7 +541,7 @@ function drawNotes() {
     let y1 = ry + dy * (R + 22);
     const left = dx < 0;
     const text = lines(stats(node), share(node));
-    const h = text.length * 16 + 12;
+    const h = text.length * 23 + 12;
     for (const p of placed) {
       if (p.left === left && Math.abs(p.y - y1) < (p.h + h) / 2) y1 = p.y + (y1 >= p.y ? 1 : -1) * (p.h + h) / 2;
     }
@@ -461,6 +573,7 @@ function zoom(target, nextSort = "pack") {
   hideTooltip();
   updateChrome();
   syncUrl();
+  if (focus.data.level === "family") familyTour(focus);
 }
 // Glide the view to the focus group's (current) position.
 function moveCamera() {
@@ -508,6 +621,9 @@ world.on("click", (event) => {
 // Safari) and touch screens (two pointers).
 const chartEl = svg.node();
 const PINCH_STEP_MS = 650; // the shortest time between two levels
+// How far a pinch must go before it steps a level (lower = more sensitive).
+const PINCH_WHEEL = 10;        // trackpad, summed ctrl+wheel deltaY
+const PINCH_SCALE = 1.1;       // Safari gesture scale / touch finger spread
 let pinchLockedUntil = 0;
 function pinchStep(dir, clientX, clientY) {
   const now = performance.now();
@@ -539,7 +655,7 @@ chartEl.addEventListener("wheel", (e) => {
   if (e.timeStamp - pinchAt > 250) pinchSum = 0;
   pinchAt = e.timeStamp;
   pinchSum -= e.deltaY;
-  if (Math.abs(pinchSum) > 30 && pinchStep(Math.sign(pinchSum), e.clientX, e.clientY)) pinchSum = 0;
+  if (Math.abs(pinchSum) > PINCH_WHEEL && pinchStep(Math.sign(pinchSum), e.clientX, e.clientY)) pinchSum = 0;
 }, { passive: false });
 // Safari's own trackpad pinch events.
 let gestureScale = 1;
@@ -547,7 +663,7 @@ chartEl.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureSca
 chartEl.addEventListener("gesturechange", (e) => {
   e.preventDefault();
   const r = e.scale / gestureScale;
-  if ((r > 1.25 || r < 0.8) && pinchStep(r > 1 ? 1 : -1, e.clientX, e.clientY)) gestureScale = e.scale;
+  if ((r > PINCH_SCALE || r < 1 / PINCH_SCALE) && pinchStep(r > 1 ? 1 : -1, e.clientX, e.clientY)) gestureScale = e.scale;
 });
 // Touch screens: two fingers. (CSS lets one finger still scroll the page.)
 const fingers = new Map();
@@ -563,7 +679,7 @@ chartEl.addEventListener("pointermove", (e) => {
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size !== 2 || !fingerDist) return;
   const r = spread() / fingerDist;
-  if (r > 1.3 || r < 0.77) {
+  if (r > PINCH_SCALE + 0.05 || r < 1 / (PINCH_SCALE + 0.05)) {
     const [a, b] = [...fingers.values()];
     if (pinchStep(r > 1 ? 1 : -1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) fingerDist = spread();
   }
@@ -576,65 +692,26 @@ for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
 const stage = document.querySelector(".stage");
 const tooltip = document.getElementById("tooltip");
 let lastTipTarget = null;
-let thumbTimer = 0;
-let thumbSeq = 0;
-
-function clearThumbTask() {
-  clearTimeout(thumbTimer);
-  thumbTimer = 0;
-  thumbSeq++;
-}
-
-function attachTooltipThumb(bird, src) {
-  const slot = tooltip.querySelector(".t-thumb");
-  if (!slot) return;
-  slot.innerHTML = `<img src="${esc(src)}" alt="${esc(bird.name)}">`;
-  slot.hidden = false;
-  tooltip.classList.add("has-thumb");
-  const maxLeft = Math.max(0, stage.clientWidth - tooltip.offsetWidth);
-  if (tooltip.offsetLeft > maxLeft) tooltip.style.left = `${maxLeft}px`;
-}
-
-function requestThumb(bird) {
-  clearThumbTask();
-  const cached = peekThumb(bird.sci);
-  if (cached !== undefined) {
-    if (cached) attachTooltipThumb(bird, cached);
-    return;
-  }
-  const seq = ++thumbSeq;
-  thumbTimer = setTimeout(async () => {
-    const src = await findThumb(bird.sci);
-    if (seq !== thumbSeq || lastTipTarget?.data?.bird !== bird || !src) return;
-    attachTooltipThumb(bird, src);
-  }, 180);
-}
-
 world.on("mousemove", (event) => {
   const d = d3.select(event.target).datum();
   const t = d && targetOf(d);
   if (!t || focus.ancestors().includes(t)) return hideTooltip();
-  let gap = 16; // from the pointer to the tooltip
   if (t.data.bird) {
+    // A species: its card, pinned in the corner (no tooltip).
     hoverRing.style("display", "none");
-    gap += magnify(t, event.target);
-  } else {
-    hideMag();
-    hoverRing.style("display", null).attr("cx", t.x).attr("cy", t.y).attr("r", t.r);
+    magnify(t, event.target);
+    showCard(t, event.clientX);
+    lastTipTarget = t;
+    tooltip.hidden = true;
+    return;
   }
+  hideCardSoon();
+  const gap = 16; // from the pointer to the tooltip
+  hideMag();
+  hoverRing.style("display", null).attr("cx", t.x).attr("cy", t.y).attr("r", t.r);
   if (t !== lastTipTarget) {
     lastTipTarget = t;
-    clearThumbTask();
-    tooltip.classList.remove("has-thumb");
-    if (t.data.bird) {
-      const b = t.data.bird;
-      const cached = peekThumb(b.sci);
-      tooltip.innerHTML = speciesTip(b, cached);
-      if (cached) tooltip.classList.add("has-thumb");
-      else requestThumb(b);
-    } else {
-      tooltip.innerHTML = groupTip(t);
-    }
+    tooltip.innerHTML = groupTip(t);
   }
   tooltip.hidden = false;
   const box = stage.getBoundingClientRect();
@@ -649,11 +726,109 @@ world.on("mouseleave", hideTooltip);
 
 function hideTooltip() {
   lastTipTarget = null;
-  clearThumbTask();
   tooltip.hidden = true;
-  tooltip.classList.remove("has-thumb");
   hoverRing.style("display", "none");
   hideMag();
+  hideCardSoon();
+}
+
+// ---------- the hover card ----------
+// Hovering a species shows its bird card (js/bird-card.js) in the column left of the chart, under the key.
+// It stays put: hovering another species swaps the bird, and it fades out shortly after the
+// pointer leaves the species (so moving across the gaps between dots doesn't make it flicker).
+const CARD_LINGER = 400; // ms
+const CARD_PHOTO_DELAY = 150; // ms: a new photo is only fetched once the pointer rests on a dot
+const hoverCard = document.createElement("div");
+hoverCard.className = "hover-card";
+hoverCard.setAttribute("aria-hidden", "true"); // the same facts are in the species list and the pop-up
+// It sits over the chart, in the top corner on the side away from the pointer, so it never
+// covers the dots you're looking at (see cardSide).
+const chartWrap = document.querySelector(".chart-wrap") ?? stage;
+chartWrap.append(hoverCard);
+let cardFor = null;
+let cardHideTimer = 0;
+let cardPhotoTimer = 0;
+// A leaf's bird, as a card wants it.
+function cardBird(leaf) {
+  const b = leaf.data.bird;
+  const lo = b.clutchMin ?? b.clutchMax;
+  const hi = b.clutchMax ?? b.clutchMin;
+  return {
+    ...b, familyName: commonName(leaf.parent), alone: leaf.parent.children.length === 1,
+    eggs: lo == null ? null : [Math.max(1, Math.round(lo)), Math.max(1, Math.round(hi))],
+  };
+}
+// Which corner: the left one while the pointer is on the right half of the chart, and the
+// other way round. Near the middle it stays where it is, so it doesn't flip back and forth.
+const CARD_SIDE_SLACK = 40; // px either side of the middle
+function cardSide(clientX) {
+  const r = chartWrap.getBoundingClientRect();
+  const off = clientX - (r.left + r.width / 2);
+  const onLeft = hoverCard.classList.contains("at-left");
+  const left = hoverCard.classList.contains("on") ? (onLeft ? off > -CARD_SIDE_SLACK : off > CARD_SIDE_SLACK) : off > 0;
+  hoverCard.classList.toggle("at-left", left);
+}
+function showCard(leaf, clientX) {
+  clearTimeout(cardHideTimer);
+  if (clientX != null) cardSide(clientX);
+  if (cardFor === leaf) return;
+  cardFor = leaf;
+  const b = cardBird(leaf);
+  if (hoverCard.firstChild) fillCard(hoverCard.firstChild, b, { photo: false });
+  else hoverCard.append(makeCard(b, "", { photo: false }));
+  const card = hoverCard.firstChild;
+  clearTimeout(cardPhotoTimer);
+  if (photoAsked(b.sci)) paintCard(card, b);
+  else cardPhotoTimer = setTimeout(() => paintCard(card, b), CARD_PHOTO_DELAY);
+  hoverCard.classList.add("on");
+  fitType(card);
+}
+// Clicking a species while its hover card is up: the card flies from the chart's corner into its
+// place in the pop-up, growing on the way. The pop-up's (detail) card makes the trip, fading in
+// while the hover card on top of it fades out, so its extra rows don't jump in.
+// Both ride in one layer above the pop-up, laid out at the pop-up card's size and scaled.
+const FLIGHT_MS = 650;
+let flightFor = null; // the species whose card should fly when its pop-up opens
+function flyCard(small, card) {
+  const from = small.getBoundingClientRect();
+  const to = card.getBoundingClientRect();
+  if (!from.width || !to.width) return hideCard();
+  const slot = card.parentNode;
+  const stand = document.createElement("div"); // keeps the card's room in the pop-up meanwhile
+  stand.className = card.className;
+  stand.style.visibility = "hidden";
+  slot.replaceChild(stand, card);
+  const layer = document.createElement("div");
+  layer.className = "card-flight";
+  Object.assign(layer.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
+  layer.append(card, small);
+  document.body.append(layer);
+  const k = from.width / to.width;
+  const trip = layer.animate(
+    [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${k})` }, { transform: "none" }],
+    { duration: FLIGHT_MS, easing: "cubic-bezier(.3, .7, .2, 1)" });
+  // a cross-fade: the hover card out, the (longer) detail card in, over the first half
+  small.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FLIGHT_MS * 0.5, easing: "ease-in", fill: "forwards" });
+  card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FLIGHT_MS * 0.45, easing: "ease-out" });
+  const land = () => {
+    if (stand.isConnected) stand.replaceWith(card);
+    small.getAnimations().forEach((a) => a.cancel());
+    hoverCard.append(small);
+    layer.remove();
+    hideCard();
+  };
+  trip.finished.then(land, land);
+}
+function hideCardSoon() {
+  if (!cardFor) return;
+  clearTimeout(cardHideTimer);
+  cardHideTimer = setTimeout(hideCard, CARD_LINGER);
+}
+function hideCard() {
+  clearTimeout(cardHideTimer);
+  clearTimeout(cardPhotoTimer);
+  cardFor = null;
+  hoverCard.classList.remove("on");
 }
 
 let magFor = null;
@@ -664,13 +839,14 @@ function magnify(leaf, el) {
   const y = +el.getAttribute("cy");
   const baseR = leaf.drawn[2] || leaf.r;
   const perUnit = (SIZE / view[2]) * (svg.node().clientWidth / (SIZE + 2 * MARGIN)); // screen px per data unit
-  const R = Math.max(baseR * 1.8, 16 / perUnit); // at least 16 px across the radius
+  const MAG_GROW = 1.45, MAG_MIN_PX = 13; // how much a hovered dot grows; its smallest radius on screen
+  const R = Math.max(baseR * MAG_GROW, MAG_MIN_PX / perUnit);
   if (magFor !== leaf) {
     magFor = leaf;
     const m = mag.raise().style("display", null)
       .attr("cx", x).attr("cy", y)
       .attr("fill", GONE.has(b.status) ? token("--ex-light", "#9a9a9a") : STATUS[b.status].color)
-      .attr("stroke-width", 2 / perUnit);
+      .attr("stroke-width", 3 / perUnit); // 3px: thinner lines break up in the pixel filter
     if (calm.matches) m.interrupt().attr("r", R);
     else m.attr("r", baseR).transition().duration(180).ease(d3.easeBackOut).attr("r", R);
   }
@@ -682,29 +858,6 @@ function hideMag() {
 }
 
 const dot = (s) => `<span class="dot ${GONE.has(s) ? "ring" : s.toLowerCase()}" style="background:${STATUS[s].color}"></span>`;
-const statusLine = (b) => `<span class="status">${dot(b.status)}${STATUS[b.status].name}${b.possiblyExtinct ? " (possibly extinct)" : ""}</span>`;
-
-function speciesTraits(b) {
-  const tag = (text, on) => (on ? `<span class="t-match">${text}</span>` : text);
-  const parts = [
-    tag(fmtMass(b.mass), filterKey === "heavy" && b.mass >= 1000),
-    tag(esc(b.habitat), filterKey === "sea" && b.habitat === "Sea"),
-  ];
-  if (b.island) parts.push(tag("breeds only on islands", filterKey === "island"));
-  if (b.flightless) parts.push(tag("flightless", filterKey === "flightless"));
-  return parts.join(" · ");
-}
-
-function speciesTip(b, thumbSrc) {
-  const thumbHtml = `<div class="t-thumb"${thumbSrc ? "" : " hidden"}>${thumbSrc ? `<img src="${esc(thumbSrc)}" alt="${esc(b.name)}">` : ""}</div>`;
-  return `<div class="t-row">${thumbHtml}<div class="t-body">
-    <div class="t-name">${esc(b.name)}</div>
-    <div class="t-latin">${esc(b.sci)}</div>
-    ${statusLine(b)}
-    <div class="t-line">${speciesTraits(b)}</div>
-  </div></div>`;
-}
-
 function mixBar(s) {
   const total = s.living + s.gone;
   return `<div class="mix">${RANK.filter((k) => s.counts[k]).map((k) =>
@@ -753,6 +906,7 @@ function setFamilySort(mode) {
   drawLabels();
   drawSortOverlay();
   updateSortTabs();
+  updateGuide();
   syncUrl();
 }
 sortButtons.forEach((btn) => btn.addEventListener("click", () => setFamilySort(btn.dataset.sort)));
@@ -784,8 +938,9 @@ function updateChrome() {
   updateSortTabs();
   updateReadout();
   updateList();
+  updateGuide();
 }
-resetBtn.addEventListener("click", () => zoom(root));
+resetBtn.addEventListener("click", () => zoom(root)); // all the way out (the crumbs step back less)
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (profileOpen()) leaveProfile();
@@ -801,23 +956,102 @@ function leaveProfile() {
 function route() {
   const m = location.hash.match(/^#sp=(.+)$/);
   const leaf = m && bySci.get(decodeURIComponent(m[1]).replace(/_/g, " "));
+  closePhoto();
+  closeCard();
   if (!leaf) return closeProfile();
+  if (leaf === guideLeaf) endGuide(); // found it
   if (focus !== leaf.parent) zoom(leaf.parent); // coming back lands on its family
   markSelected(leaf);
   const dot = leafCircles.filter((d) => d === leaf).node().getBoundingClientRect();
+  const b = cardBird(leaf);
+  const card = makeCard(b, "detail");
+  photoButton(card, b);
+  cardButton(card, b);
+  // Clicked while its hover card was up: that card flies into the pop-up (see flyCard).
+  const fly = flightFor === leaf && !calm.matches ? hoverCard.firstChild : null;
+  flightFor = null;
   openProfile({
+    fade: !!fly,
     bird: leaf.data.bird,
+    card,
+    credit: photoOf(b).then((p) => p?.credit ?? ""),
+    statusColor: statusVar(b.status),
     relatives: leaf.parent.leaves().map((l) => l.data.bird),
-    familyName: commonName(leaf.parent),
-    allRate: base.rate,
     from: dot.width ? [dot.x + dot.width / 2, dot.y + dot.height / 2] : null,
     // the profile's Prev / Next buttons (and arrow keys) step through the family
     onSelect: (sci) => { const next = bySci.get(sci); if (next) openSpecies(next); },
   }, leaveProfile);
+  fitType(card);
+  if (fly) flyCard(fly, card);
+  if (!booting) popupTour(card);
+}
+// The first family they open themselves: the two ways to sort it, one after the other.
+// Waits for a quiet moment: not while a Find guide, a pop-up or another note is up (then it
+// waits for the next family they open).
+let familyToured = false;
+async function familyTour(fam) {
+  if (familyToured || booting || guideLeaf || profileOpen() || spotlightOn) return;
+  const btn = (mode) => sortButtons.find((b) => b.dataset.sort === mode);
+  await new Promise((r) => setTimeout(r, 900)); // after the camera lands
+  if (familyToured || focus !== fam || guideLeaf || profileOpen() || spotlightOn || sortTabs?.hidden) return;
+  familyToured = true;
+  const how = await spotlight(btn("mass"), "Click here to line them up from lightest to heaviest.");
+  if (how === "skip") return;
+  await new Promise((r) => setTimeout(r, how === "clicked" ? 1600 : 400)); // let them see it sort
+  if (focus !== fam || profileOpen() || sortTabs?.hidden) return;
+  await spotlight(btn("island"), "Click here to split them into mainland and island-only breeders.");
+}
+// The first pop-up they open (by a click, the guide, search or the species list; not one a
+// shared link opens with): two notes, one after the other. The card (click it to see it big),
+// then, once that's closed, the map (it zooms). After that, no more notes.
+let toured = false;
+let booting = true; // the page's first route(), from the link it was opened with
+async function popupTour(card) {
+  if (toured) return;
+  toured = true;
+  await new Promise((r) => setTimeout(r, FLIGHT_MS + 250)); // after the card lands
+  if (!profileOpen() || !card.isConnected) return;
+  if (await spotlight(card, "You can click on the card to see its features.") === "skip") return;
+  while (cardOpen()) await new Promise((r) => setTimeout(r, 150));
+  await new Promise((r) => setTimeout(r, 300));
+  const map = document.querySelector(".profile .pf-mapbox");
+  if (!profileOpen() || !map?.offsetWidth) return;
+  await spotlight(map, "You can zoom in to see where it's been spotted.");
+}
+// Clicking the pop-up's card shows it big (js/card-viewer.js); its picture opens the photo instead.
+function cardButton(card, b) {
+  card.classList.add("zoomable-card");
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
+  card.setAttribute("aria-label", `See ${b.name}'s card bigger`);
+  card.title = "Click to see the card bigger";
+  // On the big card, the picture opens the photo too.
+  const big = () => openCard(card, { onPhoto: (art) => photoOf(b).then((p) => p && openPhoto(p, b.name, art)) });
+  card.addEventListener("click", (e) => { if (!e.target.closest(".card-art.zoomable")) big(); });
+  card.addEventListener("keydown", (e) => {
+    if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); big(); }
+  });
+}
+// The pop-up card's picture opens the photo viewer, once there's a photo to show.
+function photoButton(card, b) {
+  const art = card.querySelector(".card-art");
+  photoOf(b).then((p) => {
+    if (!p || card.dataset.sci !== b.sci) return;
+    art.classList.add("zoomable");
+    art.tabIndex = 0;
+    art.setAttribute("role", "button");
+    art.setAttribute("aria-label", `Open the photo of ${b.name}`);
+    art.title = "Click to see the photo";
+    const open = () => openPhoto(p, b.name, art);
+    art.addEventListener("click", open);
+    art.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  });
 }
 // Clicking a species dot pops its profile up over the atlas (and gives it a shareable URL).
 function openSpecies(leaf) {
+  flightFor = cardFor === leaf && hoverCard.classList.contains("on") && hoverCard.offsetWidth ? leaf : null;
   hideTooltip();
+  if (!flightFor) hideCard();
   location.hash = `sp=${encodeURIComponent(leaf.data.bird.sci.replace(/ /g, "_"))}`;
 }
 window.addEventListener("hashchange", route);
@@ -910,6 +1144,7 @@ const pills = document.querySelectorAll(".pills button");
 function setFilter(key) {
   filterKey = key;
   pills.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.filter === key)));
+  syncWeightBox();
   leafCircles.classed("faded", (d) => !matches(d.data.bird));
   clearSelected();
   hideTooltip();
@@ -983,45 +1218,148 @@ function animateLayout() {
     .on("end", () => settle(1))
     .on("interrupt", () => settle(lastT));
 }
-pills.forEach((p) => p.addEventListener("click", () => setFilter(p.dataset.filter)));
+// Clicking the trait that's already on turns it off (back to All birds).
+pills.forEach((p) => p.addEventListener("click", () => {
+  const key = p.dataset.filter;
+  setFilter(key === filterKey && key !== "all" ? "all" : key);
+}));
 
-// ---------- guided jumps & chosen bird from cards.js ----------
+// ---------- weight slider ----------
+// Shown beside the Weight pill while that filter is on. The label and count follow the
+// thumb right away; the circles re-pack once the thumb rests for a moment.
+const weightBox = document.querySelector(".weight-pill");
+const weightRange = document.getElementById("weight-range");
+const weightOut = document.getElementById("weight-out");
+const massCount = (g) => leaves.filter((l) => l.data.bird.mass >= g).length;
+function showWeight(g = minMass) {
+  if (!weightRange) return;
+  weightRange.value = String(Math.max(0, MASS_STOPS.indexOf(g)));
+  weightRange.setAttribute("aria-valuetext", `over ${fmtMass(g)}`);
+  weightOut.innerHTML = `over <b>${fmtMass(g)}</b><small>${num(massCount(g))} species</small>`;
+}
+function syncWeightBox() {
+  if (!weightBox) return;
+  const on = filterKey === "heavy";
+  weightBox.classList.toggle("on", on);
+  weightBox.querySelector(".weight-slider").hidden = !on;
+  showWeight();
+}
+function setMinMass(g) {
+  if (g === minMass) return;
+  minMass = g;
+  if (filterKey === "heavy") setFilter("heavy");
+  else showWeight();
+}
+let weightTimer = 0;
+weightRange?.addEventListener("input", () => {
+  const g = MASS_STOPS[+weightRange.value];
+  showWeight(g);
+  clearTimeout(weightTimer);
+  weightTimer = setTimeout(() => setMinMass(g), 220);
+});
+weightRange?.addEventListener("change", () => {
+  clearTimeout(weightTimer);
+  setMinMass(MASS_STOPS[+weightRange.value]);
+});
+
+// ---------- "Your bird" (the bird chosen in cards.js) ----------
 let featuredSci = "Balaeniceps rex";
 const jumpFeaturedBtn = document.getElementById("jump-featured");
 function syncFeaturedButton() {
   if (!jumpFeaturedBtn) return;
   const leaf = bySci.get(featuredSci);
-  jumpFeaturedBtn.textContent = leaf ? `Your bird: ${leaf.data.bird.name}` : "Your bird: Shoebill";
+  jumpFeaturedBtn.textContent = `Find your bird: ${leaf ? leaf.data.bird.name : "Shoebill"}`;
 }
 syncFeaturedButton();
 window.addEventListener("feature-bird", (e) => {
   if (typeof e.detail === "string" && bySci.has(e.detail)) {
     featuredSci = e.detail;
     syncFeaturedButton();
+    if (guideBtn === jumpFeaturedBtn) startGuide(bySci.get(featuredSci), jumpFeaturedBtn);
   }
 });
+// The button doesn't jump there: it shows the way, like a tutorial. The next circle to
+// click glows red (the order, then the family, then the bird itself) until the bird's
+// pop-up is opened. Off the path, the way back glows instead.
+// Clicking it again stops the guide.
 jumpFeaturedBtn?.addEventListener("click", () => {
   const leaf = bySci.get(featuredSci);
-  if (!leaf) return;
-  if (!leaf.parent.value) setFilter("all");
-  if (focus === leaf.parent) {
-    openSpecies(leaf);
-  } else {
-    zoom(leaf.parent);
-    markSelected(leaf);
-  }
+  if (guideBtn === jumpFeaturedBtn) endGuide();
+  else if (leaf) startGuide(leaf, jumpFeaturedBtn);
 });
-document.querySelectorAll("[data-jump-family]").forEach((btn) => btn.addEventListener("click", () => {
-  const famName = btn.dataset.jumpFamily;
-  const filt = btn.dataset.jumpFilter || "all";
-  const nextSort = filt === "island" ? "island" : filt === "heavy" ? "mass" : "pack";
-  if (filterKey !== filt) setFilter(filt);
-  const fam = groups.find((g) => g.data.level === "family" && g.data.name === famName);
-  if (fam && fam.value) {
-    if (focus === fam) setFamilySort(nextSort);
-    else zoom(fam, nextSort);
+// "Find me a threatened bird": the same guide, to a threatened species picked at random
+// (one the current trait shows, if any). Which bird stays a surprise until you get there;
+// clicking again picks another. Never from the same order twice in a row: perching birds
+// are about half of all threatened species, so a plain draw would keep landing on them.
+const jumpThreatenedBtn = document.getElementById("jump-threatened");
+let lastPickOrder = null;
+jumpThreatenedBtn?.addEventListener("click", () => {
+  const threatened = leaves.filter((l) => THREATENED.has(l.data.bird.status) && l !== guideLeaf);
+  const shown = threatened.filter((l) => l.parent.value && matches(l.data.bird));
+  let pool = shown.length ? shown : threatened;
+  const fresh = pool.filter((l) => l.parent.parent !== lastPickOrder);
+  if (fresh.length) pool = fresh;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  lastPickOrder = pick.parent.parent;
+  startGuide(pick, jumpThreatenedBtn);
+});
+
+// ---------- the guide ----------
+let guideLeaf = null;
+let guideBtn = null; // the finder button that started it
+// Drawn with the hover rings, so it's pixelated like the circles. The halo pulses (css).
+const guideRing = worldTop.append("g").attr("class", "guide-ring").style("display", "none");
+guideRing.append("circle").attr("class", "halo");
+guideRing.append("circle").attr("class", "edge");
+
+// While a guide is on, a Skip button under the finders stops it.
+const guideSkip = document.getElementById("guide-skip");
+guideSkip?.addEventListener("click", () => endGuide());
+function startGuide(leaf, btn) {
+  guideLeaf = leaf;
+  guideBtn = btn;
+  if (guideSkip) guideSkip.hidden = false;
+  for (const b of [jumpFeaturedBtn, jumpThreatenedBtn]) b?.setAttribute("aria-pressed", String(b === btn));
+  if (!leaf.parent.value) setFilter("all"); // a trait filter hid it
+  // Somewhere the bird isn't (inside another family, say): zoom back out to the closest
+  // group that holds it, so its glowing circle is in view. (zoom updates the guide.)
+  const back = focus.ancestors().find((a) => leaf.ancestors().includes(a));
+  if (back !== focus) zoom(back);
+  else updateGuide();
+}
+function endGuide() {
+  guideLeaf = null;
+  guideBtn = null;
+  if (guideSkip) guideSkip.hidden = true;
+  for (const b of [jumpFeaturedBtn, jumpThreatenedBtn]) b?.setAttribute("aria-pressed", "false");
+  updateGuide();
+}
+function updateGuide() {
+  document.querySelectorAll(".guide-glow").forEach((el) => el.classList.remove("guide-glow"));
+  guideRing.style("display", "none");
+  if (!guideLeaf) return;
+  const leaf = guideLeaf;
+  const family = leaf.parent;
+  // The next thing to click: the circle one level down toward the bird; a trait hiding it,
+  // All birds; somewhere else, the crumb back to the closest group that holds it.
+  let target = null;
+  if (!family.value) target = [...pills].find((p) => p.dataset.filter === "all");
+  else if (leaf.ancestors().includes(focus)) target = leaf.ancestors().find((a) => a.parent === focus);
+  else {
+    const back = focus.ancestors().find((a) => leaf.ancestors().includes(a));
+    target = [...crumbs.querySelectorAll("button")].find((btn) => btn.textContent === commonName(back)) ?? resetBtn;
   }
-}));
+  if (target instanceof Element) { target.classList.add("guide-glow"); return; }
+  // In chart units, sized for the view the camera is heading to: a little outside the
+  // circle, and never smaller than a few pixels (a species dot can be tiny).
+  const unit = (focus.r * 2.05) / SIZE; // one chart pixel at that zoom
+  const [x, y, r] = targetPos(target);
+  const R = Math.max(r, 6 * unit);
+  // The edge (4px wide) sits just outside the circle; the halo (12px) just outside that.
+  guideRing.style("display", null);
+  guideRing.select(".edge").attr("cx", x).attr("cy", y).attr("r", R + 3 * unit);
+  guideRing.select(".halo").attr("cx", x).attr("cy", y).attr("r", R + 11 * unit);
+}
 
 // ---------- legend ----------
 // Categorical IUCN status colors.
@@ -1118,6 +1456,8 @@ function syncUrl() {
   const params = new URLSearchParams(location.search);
   if (filterKey === "all") params.delete("trait");
   else params.set("trait", filterKey);
+  if (filterKey === "heavy") params.set("over", minMass);
+  else params.delete("over");
   if (focus === root) params.delete("group");
   else params.set("group", focus.data.name);
   if (familySort === "pack" || focus.data.level !== "family") params.delete("sort");
@@ -1132,6 +1472,8 @@ function syncUrl() {
 // ---------- start ----------
 const initParams = new URLSearchParams(location.search);
 const initTrait = initParams.get("trait");
+const initOver = +initParams.get("over");
+if (MASS_STOPS.includes(initOver)) minMass = initOver;
 if (initTrait && initTrait in FILTERS && initTrait !== "all") {
   filterKey = initTrait;
   pills.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.filter === filterKey)));
@@ -1169,6 +1511,200 @@ if (focus.data.level === "family" && (initSort === "mass" || initSort === "islan
 }
 showLevel();
 zoomTo(view);
+syncWeightBox();
 updateChrome();
 drawNotes();
 route();
+booting = false;
+
+// ---------- the intro ----------
+// The first time the atlas comes into view: a big line over the chart, then the trait buttons
+// one at a time in a row, then they fly to their places in the left column and the atlas shows. Clicking a button there skips ahead and picks that trait.
+// Skipped when the page opens on a shared view (a trait, a group or a bird already picked).
+const INTRO_STEP_MS = 420;   // between buttons appearing
+const INTRO_HOLD_MS = 1500;  // after the last one, before they fly
+const INTRO_FLY_MS = 900;
+const sideBody = document.querySelector(".atlas-body");
+const sharedView = initParams.has("trait") || initParams.has("group") || /^#sp=/.test(location.hash);
+if (sideBody && !sharedView) setupIntro();
+
+function setupIntro() {
+  const real = [...pills];
+  const intro = document.createElement("div");
+  intro.className = "atlas-intro";
+  intro.innerHTML = `
+    <div class="ai-inner">
+      <h2 class="ai-title">Here are a few traits that come with a higher risk.</h2>
+      <ul class="ai-list">${real.map((b) => `
+        <li><button type="button" class="ai-pill" data-filter="${b.dataset.filter}" aria-pressed="${b.getAttribute("aria-pressed")}">${esc(b.textContent)}</button></li>`).join("")}
+      </ul>
+      <p class="ai-hint">You can click them to find which birds fall in these groups.</p>
+    </div>
+    <button type="button" class="ai-skip">Skip intro →</button>`;
+  sideBody.append(intro);
+  sideBody.classList.add("intro-on");
+  const clones = [...intro.querySelectorAll(".ai-pill")];
+  let state = "waiting"; // waiting → playing → flying → done
+  const timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, calm.matches ? 0 : ms));
+
+  function play() {
+    state = "playing";
+    intro.classList.add("play");
+    clones.forEach((c, i) => later(700 + i * INTRO_STEP_MS, () => c.closest("li").classList.add("in")));
+    later(700 + clones.length * INTRO_STEP_MS, () => intro.classList.add("hint"));
+    later(700 + clones.length * INTRO_STEP_MS + INTRO_HOLD_MS, () => fly());
+  }
+  // Each button flies from its spot in the list to the real one in the left column.
+  function fly(pick) {
+    if (state === "flying" || state === "done") return;
+    state = "flying";
+    timers.forEach(clearTimeout);
+    observer.disconnect();
+    clones.forEach((c) => c.closest("li").classList.add("in"));
+    intro.classList.add("leaving");
+    const finish = () => {
+      if (state === "done") return;
+      state = "done";
+      intro.remove();
+      sideBody.classList.remove("intro-on");
+      if (jumpFeaturedBtn) spotlight(jumpFeaturedBtn, "Start by finding the bird you chose in the beginning.");
+    };
+    if (pick && pick !== filterKey) setFilter(pick);
+    if (calm.matches) { finish(); return; }
+    // The real buttons are hidden (but laid out) until their copies land on them.
+    const flights = clones.map((c, i) => {
+      const to = real[i].getBoundingClientRect();
+      const from = c.getBoundingClientRect();
+      const k = to.height / from.height;
+      const dx = to.left - from.left, dy = to.top - from.top;
+      return c.animate([
+        { transform: "none" },
+        { transform: `translate(${dx}px, ${dy}px) scale(${k})` },
+      ], { duration: INTRO_FLY_MS, delay: i * 70, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" }).finished;
+    });
+    intro.animate([{ backgroundColor: getComputedStyle(intro).backgroundColor }, { backgroundColor: "transparent" }],
+      { duration: INTRO_FLY_MS + clones.length * 70, easing: "ease-in", fill: "forwards" });
+    Promise.all(flights).then(finish, finish);
+    setTimeout(finish, INTRO_FLY_MS + clones.length * 70 + 400); // in case an animation never ends
+  }
+
+  intro.addEventListener("click", (e) => {
+    const c = e.target.closest(".ai-pill");
+    if (c) fly(c.dataset.filter);
+    else if (e.target.closest(".ai-skip")) fly();
+  });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && (state === "playing" || state === "waiting")) fly(); });
+  // Using the search or a shortcut above the chart ends it too.
+  const head = document.querySelector(".atlas-head");
+  head?.addEventListener("focusin", () => { if (state === "playing") fly(); });
+  head?.addEventListener("click", () => { if (state === "playing" || state === "waiting") fly(); }, true);
+  // Start once most of the atlas is on screen; if it's scrolled away mid-way, skip to the end.
+  const observer = new IntersectionObserver(([entry]) => {
+    if (state === "waiting" && entry.intersectionRatio >= 0.6) play();
+    else if (state === "playing" && entry.intersectionRatio < 0.15) fly();
+  }, { threshold: [0, 0.15, 0.6] });
+  observer.observe(sideBody);
+}
+
+
+// ---------- spotlight ----------
+// Dims the page except one thing, with a note beside it. While it's up, only that thing and
+// "Skip guide" respond: clicks, hovers and scrolling anywhere else are blocked (the note gives
+// a nudge). Clicking the thing does what it does and puts the lights back on; Skip guide (or
+// Escape) puts them back on without it. "Skip guide" sits at the bottom middle of the screen. Returns a promise that settles when the lights
+// are back on: "skip" if Skip was clicked.
+let spotlightOn = false;
+function spotlight(target, text) {
+  spotlightOn = true;
+  // Off screen (the sort buttons can sit just above the top when the chart fills the screen):
+  // bring it into view first, with a little room above.
+  const start = target.getBoundingClientRect();
+  if (start.top < 12 || start.bottom > innerHeight - 12) scrollBy({ top: start.top - 72, behavior: "instant" });
+  const hole = document.createElement("div");
+  hole.className = "atlas-spot";
+  const note = document.createElement("p");
+  note.className = "atlas-spot-note";
+  note.textContent = text;
+  const skipBtn = document.createElement("button");
+  skipBtn.type = "button";
+  skipBtn.className = "atlas-spot-skip";
+  skipBtn.textContent = "Skip guide";
+  document.body.append(hole, note, skipBtn);
+  const PAD = 8, GAP = 22, EDGE = 12;
+  let raf = 0;
+  let settle;
+  const closed = new Promise((r) => { settle = r; });
+  const place = () => {
+    const r = target.getBoundingClientRect();
+    Object.assign(hole.style, { left: `${r.left - PAD}px`, top: `${r.top - PAD}px`, width: `${r.width + PAD * 2}px`, height: `${r.height + PAD * 2}px` });
+    if (r.bottom < 0 || r.top > innerHeight) return done();
+    // The note goes beside it where there's room: right, below, above, then left.
+    note.style.maxWidth = "340px";
+    const nw = note.offsetWidth, nh = note.offsetHeight;
+    const midY = Math.min(Math.max(r.top + r.height / 2 - nh / 2, EDGE), innerHeight - nh - EDGE);
+    const midX = Math.min(Math.max(r.left, EDGE), innerWidth - nw - EDGE);
+    const spots = [
+      ["right", innerWidth - (r.right + PAD + GAP) - EDGE >= nw, r.right + PAD + GAP, midY],
+      ["below", innerHeight - (r.bottom + PAD + GAP) - EDGE >= nh, midX, r.bottom + PAD + GAP],
+      ["above", r.top - PAD - GAP - EDGE >= nh, midX, r.top - PAD - GAP - nh],
+      ["left", r.left - PAD - GAP - EDGE >= nw, r.left - PAD - GAP - nw, midY],
+    ];
+    const [side, , x, y] = spots.find((s) => s[1]) ?? ["inside", true, r.left + PAD + EDGE, r.top + PAD + EDGE];
+    note.dataset.side = side;
+    Object.assign(note.style, { left: `${x}px`, top: `${y}px` });
+    // Above or below, the arrow lines up with the thing's middle (the note may have shifted to fit).
+    note.style.setProperty("--ax", `${Math.min(Math.max(r.left + r.width / 2 - x, 18), nw - 18)}px`);
+  };
+  const follow = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(place); };
+  let how = "done";
+  const allowed = (el) => el instanceof Node && (target.contains(el) || el === skipBtn);
+  const done = (e) => {
+    if (!hole.isConnected || hole.dataset.leaving) return;
+    if (e?.target === skipBtn || e?.key === "Escape") { how = "skip"; e.preventDefault?.(); }
+    else if (e?.target && target.contains(e.target)) how = "clicked";
+    hole.dataset.leaving = "1";
+    removeEventListener("scroll", follow, true);
+    removeEventListener("resize", follow);
+    BLOCKED.forEach((type) => removeEventListener(type, guard, true));
+    removeEventListener("keydown", onKey, true);
+    const out = calm.matches ? Promise.resolve() : Promise.all([hole, note, skipBtn].map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 }).finished));
+    out.then(() => { hole.remove(); note.remove(); skipBtn.remove(); spotlightOn = false; settle(how); });
+  };
+  // Everything but the thing and Skip: swallowed before the page sees it.
+  const BLOCKED = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "pointermove", "mousemove", "mouseover", "wheel", "touchstart", "touchmove"];
+  let nudged = 0;
+  const guard = (e) => {
+    if (allowed(e.target)) {
+      if (e.type === "pointerdown") done(e);
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === "pointerdown" && !calm.matches && performance.now() - nudged > 400) {
+      nudged = performance.now();
+      note.animate([{ translate: "0 0" }, { translate: "-6px 0" }, { translate: "6px 0" }, { translate: "-3px 0" }, { translate: "0 0" }], { duration: 320 });
+    }
+  };
+  // Keys: Escape skips; Tab only moves between the thing and Skip; Enter/Space elsewhere do nothing.
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.stopImmediatePropagation(); done(e); return; }
+    const stops = [target.matches("button, a[href], [tabindex]") ? target : target.querySelector("button, a[href], [tabindex]"), skipBtn].filter(Boolean);
+    if (e.key === "Tab") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const i = stops.indexOf(document.activeElement);
+      stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    } else if ((e.key === "Enter" || e.key === " ") && !allowed(document.activeElement)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+    } else if ((e.key === "Enter" || e.key === " ") && document.activeElement !== skipBtn) {
+      done({ target: document.activeElement });
+    }
+  };
+  place();
+  addEventListener("scroll", follow, true);
+  addEventListener("resize", follow);
+  BLOCKED.forEach((type) => addEventListener(type, guard, { capture: true, passive: false }));
+  addEventListener("keydown", onKey, true);
+  if (!calm.matches) [hole, note, skipBtn].forEach((el, i) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay: i * 200, fill: "backwards" }));
+  return closed;
+}
