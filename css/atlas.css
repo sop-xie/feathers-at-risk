@@ -299,6 +299,9 @@
   background: color-mix(in srgb, var(--cr) 70%, #000); color: #fff; border-color: color-mix(in srgb, var(--cr) 70%, #000);
   box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .35); translate: 2px 2px;
 }
+/* "Find your bird" the other way round: white with red text (while its guide is on, it's red like the other) */
+.explore #jump-featured:not([aria-pressed="true"]) { background: #fff; color: var(--cr); }
+.explore #jump-featured:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--cr) 10%, #fff); color: var(--cr); }
 
 /* ---------- the bar above the chart ----------
    Zoom out and the trail stay on the left at every level; the sort buttons (inside a

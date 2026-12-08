@@ -1609,11 +1609,11 @@ function setupIntro() {
 
 
 // ---------- spotlight ----------
-// Dims the page except one thing, with a note beside it. While it's up, only that thing and
-// "Skip guide" respond: clicks, hovers and scrolling anywhere else are blocked (the note gives
-// a nudge). Clicking the thing does what it does and puts the lights back on; Skip guide (or
-// Escape) puts them back on without it. "Skip guide" sits at the bottom middle of the screen. Returns a promise that settles when the lights
-// are back on: "skip" if Skip was clicked.
+// Dims the page except one thing, with a note beside it. While it's up, nothing behind the
+// dark part responds (no hovers, scrolling or clicks reach the page). Clicking the thing does
+// what it does and puts the lights back on; clicking the dark part just puts them back on (a
+// tour moves on to its next note); "Skip guide" (bottom middle) or Escape ends the whole tour.
+// Returns a promise that settles when the lights are back on: "clicked", "dismissed" or "skip".
 let spotlightOn = false;
 function spotlight(target, text) {
   spotlightOn = true;
@@ -1663,29 +1663,41 @@ function spotlight(target, text) {
     if (!hole.isConnected || hole.dataset.leaving) return;
     if (e?.target === skipBtn || e?.key === "Escape") { how = "skip"; e.preventDefault?.(); }
     else if (e?.target && target.contains(e.target)) how = "clicked";
+    else if (e?.type === "pointerdown") how = "dismissed";
     hole.dataset.leaving = "1";
+    clearInterval(check);
     removeEventListener("scroll", follow, true);
     removeEventListener("resize", follow);
-    BLOCKED.forEach((type) => removeEventListener(type, guard, true));
     removeEventListener("keydown", onKey, true);
+    // A click on the dark part: the rest of that click (its mouseup and click) is still
+    // swallowed, so it can't land on whatever was behind (a circle, or the pop-up's backdrop).
+    if (how === "dismissed") setTimeout(release, 700);
+    else release();
     const out = calm.matches ? Promise.resolve() : Promise.all([hole, note, skipBtn].map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 }).finished));
     out.then(() => { hole.remove(); note.remove(); skipBtn.remove(); spotlightOn = false; settle(how); });
   };
   // Everything but the thing and Skip: swallowed before the page sees it.
   const BLOCKED = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "pointermove", "mousemove", "mouseover", "wheel", "touchstart", "touchmove"];
-  let nudged = 0;
   const guard = (e) => {
-    if (allowed(e.target)) {
+    if (allowed(e.target) && !hole.dataset.leaving) {
       if (e.type === "pointerdown") done(e);
       return;
     }
+    if (hole.dataset.leaving && how !== "dismissed") return;
     if (e.cancelable) e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.type === "pointerdown" && !calm.matches && performance.now() - nudged > 400) {
-      nudged = performance.now();
-      note.animate([{ translate: "0 0" }, { translate: "-6px 0" }, { translate: "6px 0" }, { translate: "-3px 0" }, { translate: "0 0" }], { duration: 320 });
-    }
+    if (e.type === "pointerdown") done(e); // the dark part: on to the next note
+    else if (e.type === "click" && how === "dismissed") release();
   };
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    // After this click's own listeners have run, so it's still swallowed.
+    setTimeout(() => BLOCKED.forEach((type) => removeEventListener(type, guard, true)));
+  }
+  // If the thing goes away or gets hidden (the pop-up closes, the card is redrawn), the lights go back on.
+  const check = setInterval(() => { if (!target.isConnected || !target.offsetWidth) done(); }, 300);
   // Keys: Escape skips; Tab only moves between the thing and Skip; Enter/Space elsewhere do nothing.
   const onKey = (e) => {
     if (e.key === "Escape") { e.stopImmediatePropagation(); done(e); return; }

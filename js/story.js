@@ -1666,6 +1666,20 @@ document.querySelectorAll(".step.quiz").forEach((step) => {
     step.classList.toggle("got-it", pick === answer);
     step.classList.toggle("missed", pick != null && pick !== answer);
   }
+  // Once the reader moves to another page, it goes back to the question (answered or not),
+  // so they can come back and answer it again.
+  function reset() {
+    step.classList.remove("revealed", "got-it", "missed");
+    for (const b of buttons) {
+      b.disabled = false;
+      b.classList.remove("right", "wrong");
+      b.removeAttribute("aria-pressed");
+    }
+    verdict.textContent = "";
+  }
+  new MutationObserver(() => {
+    if (!step.classList.contains("active") && step.classList.contains("revealed")) reset();
+  }).observe(step, { attributes: true, attributeFilter: ["class"] });
   buttons.forEach((b) => b.addEventListener("click", () => reveal(b.dataset.pick)));
   step.addEventListener("quiz-reveal", () => reveal(null));
   // Touch screens scroll on their own (scroll-snap, no pager.js): swiping on from an
