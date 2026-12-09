@@ -387,3 +387,9 @@
 .explore .labels .l1 { font-size: 22px; }
 .explore .labels .l2 { font-size: 18px; }
 .explore .notes text { font-size: 20px; }
+
+/* the team, the video and the repo: under the source note, bigger and set apart */
+.source .team-credits {
+  display: block; margin-top: 28px; padding-top: 22px; border-top: 2px dashed var(--ink-2);
+  font-size: 22px; line-height: 1.5; color: var(--ink); text-align: center;
+}
